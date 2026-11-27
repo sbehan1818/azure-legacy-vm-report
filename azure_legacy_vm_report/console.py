@@ -71,7 +71,7 @@ def render_console(report: Report, *, width: Optional[int] = None, color: bool =
         emit(paint(DEMO_BANNER, "warn"))
         emit()
 
-    emit(paint("Azure legacy VM SKU (v1, v2, v3) cost & February 2027 hike report", "head"))
+    emit(paint("Azure VM Lifecycle and Cost Report - legacy SKU cost summary", "head"))
     emit(f"Generated   {format_datetime(report.generated_at, tz)} ({report.tz_name})")
     emit(f"Hike model  {clean_text(report.policy.label)}")
     emit(f"Cost basis  {clean_text(report.cost_basis_description)}")

@@ -12,6 +12,7 @@ from typing import Callable, List, Mapping, Optional, Sequence
 
 from .csvout import (
     render_json,
+    render_lifecycle_csv,
     render_skus_csv,
     render_subscriptions_csv,
     render_summary_csv,
@@ -66,6 +67,7 @@ def render_files(report: Report, formats: Sequence[str]) -> List[OutputFile]:
         if name == FORMAT_CSV:
             for suffix, text in (
                 ("-vms.csv", render_vms_csv(report)),
+                ("-lifecycle.csv", render_lifecycle_csv(report)),
                 ("-skus.csv", render_skus_csv(report)),
                 ("-subscriptions.csv", render_subscriptions_csv(report)),
                 ("-summary.csv", render_summary_csv(report)),

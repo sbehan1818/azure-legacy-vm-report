@@ -40,7 +40,7 @@ class CliAndOutputsTests(unittest.TestCase):
             self.assertIn("Standard_B2s", console_text)
 
             files = sorted(p.name for p in out_dir.iterdir())
-            self.assertEqual(len(files), 7)  # 4 CSVs + JSON + MD + HTML
+            self.assertEqual(len(files), 8)  # 5 CSVs + JSON + MD + HTML
 
             json_file = next(out_dir.glob("*.json"))
             payload = json.loads(json_file.read_text(encoding="utf-8"))
@@ -87,7 +87,7 @@ class CliAndOutputsTests(unittest.TestCase):
             )
             self.assertEqual(rc2, EXIT_OK)
             suffixes = sorted(p.suffix for p in extra_dir.iterdir())
-            self.assertEqual(suffixes, [".csv", ".csv", ".csv", ".csv", ".html", ".json"])
+            self.assertEqual(suffixes, [".csv", ".csv", ".csv", ".csv", ".csv", ".html", ".json"])
             self.assertIn("Summary by generation", stdout2.getvalue())
 
     def test_service_health_with_v3_hike_preserves_regional_rules_and_html_features(self) -> None:

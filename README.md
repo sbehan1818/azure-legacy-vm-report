@@ -1,8 +1,12 @@
-# Azure Legacy VM Reporting Tool
+---
+title: Azure Legacy VM Reporting Tool
+description: Read-only Azure VM cost, retirement and software lifecycle reporting.
+---
 
 Inventories every deployed **v1, v2 and v3 Azure Virtual Machine** (and **Virtual Machine Scale Set**)
 across one or more Azure tenants, calculates their **current monthly cost**, and projects what they
-will cost in **February 2027** after the announced Azure price hikes.
+will cost in **February 2027** after the announced Azure price hikes. It also assesses Windows and
+SQL Server lifecycle across discovered VM sizes and highlights overlapping findings.
 
 It is a single Python 3 command-line tool with **no third-party dependencies** and is **read-only**:
 it changes nothing in Azure.
@@ -47,6 +51,11 @@ Strictly **read-only**; optional billing and reservation enrichments degrade gra
 | **Cost Management Reader** *(recommended)* | Queries per-VM `ActualCost` and `UsageQuantity` and auto-detects negotiated EA/MCA/MACC discounts vs Retail PAYG. | Falls back to schedule-adjusted Retail rates. |
 | **Reservations Reader** *(optional)* | Matches active Single, Management Group and Shared VM Reserved Instances (including Instance Size Flexibility). | Marks RIs as unchecked / PAYG. |
 
+Management group scans additionally require permission to read the management group hierarchy and its
+visible descendant subscriptions. Reader access is required on the subscriptions to read their VM and
+SQL VM resources. Missing access limits the report; a failed management group lookup never falls back
+to a tenant-wide scan.
+
 ## Scope & authentication
 
 Scans the active `az` CLI tenant by default, or multi-tenant / Service Principal targets via CLI flags or [`config.example.json`](config.example.json) (`clientSecretEnv` names an environment variable; secrets are never stored in config files):
@@ -54,9 +63,14 @@ Scans the active `az` CLI tenant by default, or multi-tenant / Service Principal
 ```sh
 azure-legacy-vm-report --all-tenants
 azure-legacy-vm-report --tenant <tenant-id-or-domain> --subscription <sub-guid>
+azure-legacy-vm-report --management-group <management-group-id>
 export AZURE_LEGACY_VM_REPORT_SP_SECRET="..." && azure-legacy-vm-report --config config.json
 azure-legacy-vm-report --cloud AzureUSGovernment   # AzureCloud | AzureUSGovernment | AzureChinaCloud
 ```
+
+`--management-group` includes visible descendant subscriptions, including nested groups. Combine it
+with `--subscription` to scan only subscriptions in both selections. Use the management group ID,
+not its display name. Resource visibility is limited by the caller's permissions.
 
 ## What it discovers & models
 
@@ -68,6 +82,19 @@ azure-legacy-vm-report --cloud AzureUSGovernment   # AzureCloud | AzureUSGovernm
   - **Wave 2 — Managed pool rolling replace (`az aks nodepool add`):** Targets cheaper diskless `Dsv5` / `Esv5` / `Dlsv5` SKUs on AKS, Databricks, OpenShift, Batch and ML pools.
   - **Wave 3 — Gen2 / NVMe & specialised rebuild:** Covers `v6`/`v7` strategic targets and proportional `NVadsA10_v5` / `NC` GPU replacements, quoting live PAYG and **3-Year RI** rates alongside observed EA/MCA discounts.
 - **Readiness enrichments:** Matches active RIs (vs the **01/07/2026** legacy RI purchase/renewal block), joins Azure Advisor idle/right-size recommendations, checks cumulative regional `v5` vCPU family quota headroom across all subscriptions, and rolls up CAF parent Management Groups and cost-allocation tags.
+- **OS and SQL lifecycle:** Assesses Windows Server versions inferred from Microsoft Marketplace image
+  metadata and SQL Server versions inferred from registered SQL VM image offers. The lifecycle inventory
+  also includes modern VMs excluded from the legacy cost report. Custom images, upgraded guests and
+  unregistered SQL installations can be unknown or differ from the installed version.
+- **Overlap:** Lists VMs with two or more SKU, Windows or SQL findings, including all announced future
+  support end dates. A price increase from the existing model counts as a SKU finding. Unknown is not
+  counted as healthy or as a finding; ESU dates do not confirm enrollment or eligibility.
+
+Lifecycle dates are a bundled catalogue checked on 2026-11-27, not a live Microsoft lifecycle feed.
+Check the source URLs and update the tool when Microsoft changes dates. Retirement and price assumptions
+may vary by cloud and subscription; confirm them against the customer's Azure Service Health notices.
+SQL VM collection failures and missing registrations are shown explicitly. A missing registration does
+not prove SQL Server is absent. VM scale set results describe the model rather than each guest instance.
 
 ### February 2027 price-hike models (effective `01/02/2027`)
 
@@ -82,12 +109,15 @@ azure-legacy-vm-report --cloud AzureUSGovernment   # AzureCloud | AzureUSGovernm
 Running `azure-legacy-vm-report` with no flags writes and opens the **HTML** dashboard in `~/azure-legacy-vm-reports` (`--out-dir DIR`, `0700`/`0600` permissions on POSIX). Add `--csv`, `--json`, `--md`, `--console` or `--all` for extra formats (`--format FMT[,FMT]` selects an exact subset; `--no-open` skips launching a browser):
 
 - `….html`: Offline interactive dashboard with a 5-card KPI brief, tabbed zero-scroll views (*By Subscription*, *By SKU*, *By Wave*, *By Management Group*, *VM Inventory*), live Stay-vs-Migrate tickboxes, `v5`/`v6` PAYG & 3Y RI tier switcher, *Stop Advisor idle VMs* toggle, and *Hiked* / *Active* filters.
-- `…-vms.csv`, `…-skus.csv`, `…-subscriptions.csv`, `…-summary.csv`: Spreadsheet exports (protected against CSV formula injection).
+- `…-vms.csv`, `…-skus.csv`, `…-subscriptions.csv`, `…-summary.csv`, `…-lifecycle.csv`: Spreadsheet exports (protected against CSV formula injection). Filter `finding_count` in the lifecycle export for overlap.
 - `….json` & `….md`: Full machine-readable JSON payload and GitHub-flavoured Markdown summary.
 
 ## Network & privacy
 
 - **Read-only Azure & pricing calls:** Contacts Azure Resource Manager (`management.azure.com` or selected `--cloud`) and the public Azure Retail Prices API (`prices.azure.com`; skip with `--offline-prices`).
+- **Read-only enforcement:** Azure Resource Manager requests are restricted to GET and the read-only
+  Resource Graph and Cost Management query POST endpoints. The tool does not install agents, enable
+  extensions, enroll ESU, resize VMs or modify Azure resources. Report files are written locally.
 - **Cached GitHub release check:** Checks `api.github.com/repos/danielfears/azure-legacy-vm-report/releases/latest` at most once per 24 hours (`2.5s` timeout, silent fail-open if blocked) to surface an update link when running an outdated version. Skipped automatically on `--demo` and `--offline-prices`, or disabled via `--no-update-check` / `AZURE_LEGACY_VM_REPORT_NO_UPDATE_CHECK=1`.
 - **Zero browser telemetry:** Generated HTML reports enforce `Content-Security-Policy: default-src 'none'` and make zero network requests when opened.
 

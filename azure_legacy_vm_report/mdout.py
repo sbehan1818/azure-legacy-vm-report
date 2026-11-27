@@ -55,7 +55,7 @@ def render_markdown(report: Report) -> str:
         lines += ["> **Demo data:** synthetic and generated locally. Nothing was read from Azure.", ""]
 
     lines += [
-        "# Azure legacy VM SKU (v1, v2, v3) cost & February 2027 hike report",
+        "# Azure VM Lifecycle and Cost Report - legacy SKU cost summary",
         "",
         f"- **Generated:** {format_datetime(report.generated_at, tz)} ({markdown_escape(report.tz_name)})",
         f"- **Hike model:** {markdown_escape(report.policy.label)}",

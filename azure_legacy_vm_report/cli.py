@@ -46,6 +46,7 @@ from .config import (
     load_config,
     parse_subscription_filter,
     parse_tenant_args,
+    valid_management_group_id,
 )
 from .console import render_console
 from .dates import UTC, parse_instant, resolve_timezone
@@ -102,8 +103,8 @@ EXIT_INTERRUPTED = 130
 DESCRIPTION = """\
 Inventory every deployed v1, v2 and v3 Azure Virtual Machine (and Virtual Machine Scale Set)
 across one or more tenants, calculate their current monthly cost, and project their monthly
-and annual cost in February 2027 after the announced Azure price hikes. Read-only: changes
-nothing in Azure.
+and annual cost in February 2027 after the announced Azure price hikes. Assess Windows and
+SQL lifecycle across discovered VM sizes. Read-only: changes nothing in Azure.
 """
 
 EPILOG = f"""\
@@ -113,6 +114,7 @@ examples:
   {PROG} --all                                  HTML + CSV + JSON + Markdown + console summary
   {PROG} --all-tenants                          scan every logged-in tenant into one HTML report
   {PROG} --tenant <tenant-id> --csv --json
+  {PROG} --management-group <group-id> --csv
   {PROG} --demo                                 synthetic data, no Azure login needed
 
 exit status:
@@ -173,6 +175,10 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument(
         "--subscription", "-s", action="append", default=[], metavar="GUID[,GUID]",
         help="Restrict the scan to specific subscription GUID(s).",
+    )
+    scope.add_argument(
+        "--management-group", metavar="ID",
+        help="Scan visible descendant subscriptions of this management group ID (not its display name).",
     )
     scope.add_argument(
         "--config", type=Path, metavar="FILE",
@@ -501,6 +507,8 @@ def run_cli(
     az: Optional[AzCli] = az_cli
     try:
         formats, generations, sub_filter, policy = _validate_args(args)
+        if args.management_group and not valid_management_group_id(args.management_group):
+            raise UsageError("Management group ID contains invalid characters.")
         tz, tz_warning = resolve_timezone(args.tz)
         notes: List[str] = [tz_warning] if tz_warning else []
 
@@ -549,6 +557,7 @@ def run_cli(
         collect_opts = CollectOptions(
             generations=generations,
             subscription_filter=tuple(sub_filter),
+            management_group=args.management_group or "",
             include_vmss=not args.no_vmss,
             include_deallocated_cost=args.include_deallocated_cost,
             hours_per_month=args.hours_per_month,

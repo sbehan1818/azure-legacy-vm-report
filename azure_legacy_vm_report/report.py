@@ -363,6 +363,7 @@ class TenantReport:
             "waves": [row.to_dict() for row in self.wave_rows],
             "management_groups": [row.to_dict() for row in self.management_group_rows],
             "vms": [rec.to_dict() for rec in self.records],
+            "lifecycle_vms": [rec.to_dict() for rec in self.data.lifecycle_vms],
             "issues": [issue.to_dict() for issue in self.issues],
         }
 

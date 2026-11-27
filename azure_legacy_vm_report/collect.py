@@ -8,11 +8,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from .arm import KIND_PERMISSION, ArmClient, ArmError
 from .auth import AuthError, TokenProvider, is_guid
-from .config import TenantSpec
+from .config import TenantSpec, valid_management_group_id
 from .costmgmt import (
     ActualVmUsage,
     ScheduleCatalog,
@@ -27,6 +27,7 @@ from .costmgmt import (
     match_reservation_for_vm,
 )
 from .dates import UTC
+from .lifecycle import LifecycleVm, SKU_SOURCE, assess_sql, assess_windows
 from .model import (
     COST_SOURCE_AUTO,
     COST_SOURCE_RETAIL,
@@ -85,6 +86,9 @@ Resources
         tostring(properties.storageProfile.osDisk.osType),
         tostring(properties.virtualMachineProfile.storageProfile.osDisk.osType)
     ),
+    imagePublisher = coalesce(tostring(properties.storageProfile.imageReference.publisher), tostring(properties.virtualMachineProfile.storageProfile.imageReference.publisher)),
+    imageOffer = coalesce(tostring(properties.storageProfile.imageReference.offer), tostring(properties.virtualMachineProfile.storageProfile.imageReference.offer)),
+    imageSku = coalesce(tostring(properties.storageProfile.imageReference.sku), tostring(properties.virtualMachineProfile.storageProfile.imageReference.sku)),
     licenseType = coalesce(
         tostring(properties.licenseType),
         tostring(properties.virtualMachineProfile.licenseType)
@@ -115,6 +119,7 @@ class Issue:
 class CollectOptions:
     generations: Tuple[str, ...] = LEGACY_GENERATIONS
     subscription_filter: Tuple[str, ...] = ()
+    management_group: str = ""
     include_vmss: bool = True
     include_deallocated_cost: bool = False
     hours_per_month: float = DEFAULT_HOURS_PER_MONTH
@@ -146,6 +151,7 @@ class TenantData:
     last_month_label: str = ""
     current_month_label: str = ""
     records: List[LegacyVmRecord] = field(default_factory=list)
+    lifecycle_vms: List[LifecycleVm] = field(default_factory=list)
     issues: List[Issue] = field(default_factory=list)
     fetch_status: str = FETCH_FAILED
     discovery_method: str = ""
@@ -193,6 +199,45 @@ def collect_tenant(
     )
     names = _collect_names(client, data, options)
     target_subs = _resolve_target_subscriptions(data, names, options.subscription_filter)
+    if options.management_group:
+        if not valid_management_group_id(options.management_group):
+            data.issues.append(Issue(LEVEL_ERROR, "management-group", "Invalid management group ID."))
+            data.fatal = True
+            return data
+        try:
+            descendants = client.list_all(
+                f"/providers/Microsoft.Management/managementGroups/{options.management_group}/descendants",
+                "2020-05-01",
+            )
+        except ArmError as exc:
+            data.issues.append(Issue(
+                LEVEL_ERROR, "management-group",
+                f"Could not list descendants of management group {options.management_group}: {exc}. "
+                "No tenant-wide fallback was attempted."
+            ))
+            data.fatal = True
+            return data
+        group_subs = {
+            str(item.get("id") or "").split("/")[-1].lower()
+            for item in descendants
+            if len(str(item.get("id") or "").split("/")) == 3
+            and str(item.get("id") or "").lower().startswith("/subscriptions/")
+            and is_guid(str(item.get("id") or "").split("/")[-1])
+        }
+        target_subs = sorted(group_subs.intersection(target_subs) if options.subscription_filter else group_subs)
+        if not target_subs:
+            data.issues.append(Issue(
+                LEVEL_ERROR, "management-group",
+                f"No visible descendant subscriptions matched management group {options.management_group}; "
+                "no tenant-wide scan was attempted."
+            ))
+            data.fatal = True
+            return data
+        data.issues.append(Issue(
+            LEVEL_INFO, "management-group",
+            f"Scanning {len(target_subs)} visible descendant subscription(s) of {options.management_group}. "
+            "Visibility depends on the caller's permissions."
+        ))
 
     raw_rows: Optional[List[Dict[str, Any]]] = None
     arg_succeeded = False
@@ -638,6 +683,7 @@ def collect_tenant(
             r.name.lower(),
         )
     )
+    _collect_lifecycle_inventory(client, data, raw_rows, names, target_subs, options, policy, vmss_with_child_vms)
     return data
 
 
@@ -650,6 +696,77 @@ def _safe_int(value: Any, *, default: int = 1) -> int:
         return default
 
 
+def _collect_lifecycle_inventory(
+    client: ArmClient, data: TenantData, rows: Sequence[Dict[str, Any]], names: NameMaps,
+    target_subs: Sequence[str], options: CollectOptions, policy: HikePolicy, vmss_with_child_vms: Set[str],
+) -> None:
+    subs = set(target_subs) or {
+        str(row.get("subscriptionId") or "").lower() for row in rows if row.get("subscriptionId")
+    }
+    sql_by_vm: Dict[str, List[str]] = {}
+    failed_subs: Set[str] = set()
+    for sub_id in sorted(subs):
+        try:
+            sql_vms = client.list_all(
+                f"/subscriptions/{sub_id}/providers/Microsoft.SqlVirtualMachine/sqlVirtualMachines", "2023-10-01"
+            )
+        except ArmError as exc:
+            failed_subs.add(sub_id)
+            data.issues.append(Issue(
+                LEVEL_WARNING, "sql-inventory",
+                f"Could not list registered SQL VMs in subscription {names.subscription_label(sub_id)}: {exc}. "
+                "SQL version is unknown for affected VMs."
+            ))
+            continue
+        for item in sql_vms:
+            props = item.get("properties") if isinstance(item.get("properties"), dict) else {}
+            rid = str(props.get("virtualMachineResourceId") or "").strip().lower()
+            if rid:
+                sql_by_vm.setdefault(rid, []).append(str(props.get("sqlImageOffer") or ""))
+            else:
+                data.issues.append(Issue(
+                    LEVEL_WARNING, "sql-inventory", "A SQL VM registration has no VM resource ID and cannot be matched."
+                ))
+
+    as_of = (options.as_of or datetime.now(UTC)).date()
+    cost_by_id = {record.resource_id.lower(): record for record in data.records}
+    for row in rows:
+        rtype = str(row.get("type") or "").lower()
+        if rtype not in ("microsoft.compute/virtualmachines", "microsoft.compute/virtualmachinescalesets"):
+            continue
+        rid = str(row.get("id") or "")
+        sub_id = str(row.get("subscriptionId") or "").strip().lower()
+        if not rid or (target_subs and sub_id not in subs):
+            continue
+        if rtype.endswith("virtualmachinescalesets") and (
+            not options.include_vmss or rid.lower() in vmss_with_child_vms
+        ):
+            continue
+        sku = str(row.get("skuName") or row.get("vmSize") or "")
+        info = classify_vm_sku(sku, include_modern_regional=True)
+        cost = cost_by_id.get(rid.lower())
+        retirement = info.retirement_date if info and not info.inferred else ""
+        status = f"Model: {info.lifecycle_stage}" if info and not info.inferred else "Unknown"
+        pct: Optional[float] = cost.hike_pct if cost else None
+        reason = cost.hike_reason if cost else "Not assessed by the existing cost model"
+        if cost is None and info is not None and policy.name == "service-health":
+            pct, reason = policy.hike_pct_for(info, str(row.get("location") or ""))
+        offers = sql_by_vm.get(rid.lower(), [])
+        registration = "Unavailable" if sub_id in failed_subs else ("Registered" if offers else "Not found")
+        offer = offers[0] if len(set(offers)) == 1 else ""
+        if len(set(offers)) > 1:
+            registration = "Conflicting registrations"
+            data.issues.append(Issue(LEVEL_WARNING, "sql-inventory", f"Conflicting SQL VM offers for {rid}."))
+        data.lifecycle_vms.append(LifecycleVm(
+            resource_id=rid, name=str(row.get("name") or ""), resource_type=rtype,
+            subscription_id=sub_id, subscription_name=names.subscription_label(sub_id),
+            resource_group=str(row.get("resourceGroup") or ""), region=str(row.get("location") or ""),
+            sku=sku, os_type=str(row.get("osType") or "Unknown"),
+            windows=assess_windows(row, as_of), sql=assess_sql(offer, as_of), sql_registration=registration,
+            sku_status=status, sku_retirement=retirement, sku_hike_pct=pct, sku_hike_reason=reason,
+            sku_source=SKU_SOURCE if info and not info.inferred else "",
+            sku_has_finding=bool((retirement and retirement != "Not announced") or (pct is not None and pct > 0)),
+        ))
 def _collect_names(client: ArmClient, data: TenantData, options: CollectOptions) -> NameMaps:
     names = NameMaps(tenant_name=data.spec.name)
     try:
@@ -793,6 +910,7 @@ def _normalise_arm_vm(vm: Mapping[str, Any], sub_id: str) -> Dict[str, Any]:
     hw = props.get("hardwareProfile") if isinstance(props.get("hardwareProfile"), dict) else {}
     storage = props.get("storageProfile") if isinstance(props.get("storageProfile"), dict) else {}
     os_disk = storage.get("osDisk") if isinstance(storage.get("osDisk"), dict) else {}
+    image = storage.get("imageReference") if isinstance(storage.get("imageReference"), dict) else {}
     vmss_ref = props.get("virtualMachineScaleSet") if isinstance(props.get("virtualMachineScaleSet"), dict) else {}
     iview = props.get("instanceView") if isinstance(props.get("instanceView"), dict) else {}
     statuses = iview.get("statuses") if isinstance(iview.get("statuses"), list) else []
@@ -812,6 +930,9 @@ def _normalise_arm_vm(vm: Mapping[str, Any], sub_id: str) -> Dict[str, Any]:
         "vmssId": str(vmss_ref.get("id") or "").strip().lower(),
         "vmSize": str(hw.get("vmSize") or ""),
         "osType": str(os_disk.get("osType") or ""),
+        "imagePublisher": str(image.get("publisher") or ""),
+        "imageOffer": str(image.get("offer") or ""),
+        "imageSku": str(image.get("sku") or ""),
         "licenseType": str(props.get("licenseType") or ""),
         "priority": str(props.get("priority") or ""),
         "powerState": power_code,
@@ -825,6 +946,7 @@ def _normalise_arm_vmss(vmss: Mapping[str, Any], sub_id: str) -> Dict[str, Any]:
     vmp = props.get("virtualMachineProfile") if isinstance(props.get("virtualMachineProfile"), dict) else {}
     storage = vmp.get("storageProfile") if isinstance(vmp.get("storageProfile"), dict) else {}
     os_disk = storage.get("osDisk") if isinstance(storage.get("osDisk"), dict) else {}
+    image = storage.get("imageReference") if isinstance(storage.get("imageReference"), dict) else {}
     return {
         "id": rid,
         "name": str(vmss.get("name") or ""),
@@ -836,6 +958,9 @@ def _normalise_arm_vmss(vmss: Mapping[str, Any], sub_id: str) -> Dict[str, Any]:
         "skuName": str(sku.get("name") or ""),
         "skuCapacity": sku.get("capacity", 0),
         "osType": str(os_disk.get("osType") or ""),
+        "imagePublisher": str(image.get("publisher") or ""),
+        "imageOffer": str(image.get("offer") or ""),
+        "imageSku": str(image.get("sku") or ""),
         "licenseType": str(vmp.get("licenseType") or ""),
         "priority": str(vmp.get("priority") or ""),
         "powerState": "PowerState/running" if _safe_int(sku.get("capacity"), default=0) > 0 else "PowerState/deallocated",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -213,6 +214,12 @@ class ArmClient:
         *,
         extra_headers: Optional[Mapping[str, str]] = None,
     ) -> Dict[str, Any]:
+        path = urllib.parse.urlsplit(url).path.lower()
+        read_post = path == "/providers/microsoft.resourcegraph/resources" or bool(re.fullmatch(
+            r"/subscriptions/[0-9a-f-]{36}/providers/microsoft\.costmanagement/query", path
+        ))
+        if method != "GET" and not (method == "POST" and read_post):
+            raise ArmError(f"Refusing non-read-only Azure Resource Manager request: {method} {path}")
         refreshed = False
         attempt = 0
         while True:

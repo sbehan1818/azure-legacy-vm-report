@@ -1,0 +1,1638 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-FI236YPA8t69Uq5hBy71po3W3Siewm/Te42mLGCMCXc='; script-src 'sha256-y/3ePggfZg00qVkrz109OyvA2M+wrC+3g/Yg95YsHTw='; base-uri 'none'; form-action 'none'">
+<title>Azure VM Lifecycle and Cost Report</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0b16;--panel:rgba(255,255,255,.035);--line:rgba(255,255,255,.09);--text:#e9eaf7;--muted:#9a9fc2;--accent:#b455ff;--accent2:#ff4fd1;--ok:#3ddc97;--warn:#ffb454;--bad:#ff5c7a}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--text);font:15.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 620px at 12% -8%,rgba(180,85,255,.18),transparent 62%),radial-gradient(900px 560px at 108% 4%,rgba(255,79,209,.10),transparent 58%),linear-gradient(180deg,#0a0b16,#0c0d1d);background-attachment:fixed}
+main{max-width:1680px;margin:0 auto;padding:18px 20px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+h1{margin:0;font-size:24px;letter-spacing:.2px}
+h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{margin:0;font-size:19px}
+h3{margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+p{margin:0}
+.sub{color:var(--muted);margin-top:4px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.banner{border-color:rgba(255,180,84,.45);color:var(--warn);background:rgba(255,180,84,.07)}
+.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.hcard{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:7px}
+.hcard.stay{border-color:rgba(255,92,122,.35);background:linear-gradient(180deg,rgba(255,92,122,.07),rgba(255,255,255,.02))}
+.hcard.mig{border-color:rgba(61,220,151,.38);background:linear-gradient(180deg,rgba(61,220,151,.08),rgba(255,255,255,.02))}
+.hcard .kicker{font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.hcard .big{font-size:32px;font-weight:750;line-height:1.12;font-variant-numeric:tabular-nums}
+.hcard .yr{font-size:14.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hpills{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
+.hpill{padding:5px 10px;border-radius:8px;font-size:13.5px;font-weight:600;background:rgba(255,255,255,.05);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.hpill.bad{background:rgba(255,92,122,.13);border-color:rgba(255,92,122,.4);color:#ff8fa3}
+.hpill.ok{background:rgba(61,220,151,.13);border-color:rgba(61,220,151,.4);color:#66e8b1}
+.hpill.warn{background:rgba(255,180,84,.13);border-color:rgba(255,180,84,.4);color:#ffc97e}
+a.link-pill{text-decoration:none}
+a.link-pill:hover{border-color:var(--accent);color:#fff}
+footer a{color:var(--muted);text-decoration:none;border-bottom:1px dotted rgba(255,255,255,.25)}
+footer a:hover{color:var(--text);border-bottom-color:var(--accent)}
+.brief-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px}
+.bcard{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.022);display:flex;flex-direction:column;gap:3px}
+.bcard .bk{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.065em;color:var(--muted)}
+.bcard .bv{font-size:18px;font-weight:750;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
+.bcard .bs{font-size:12.5px;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.adv{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+details.adv>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);user-select:none;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary::before{content:"\25B8";display:inline-block;color:var(--accent);transition:transform .15s}
+details.adv[open]>summary::before{transform:rotate(90deg)}
+details.adv>summary:hover{color:var(--text)}
+details.adv .adv-body{margin-top:8px}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:13.5px;cursor:pointer;user-select:none}
+.chip:hover{border-color:var(--accent)}
+.chip input{margin:0;accent-color:var(--accent);width:15px;height:15px}
+.btn{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 11px;font:13.5px/1.3 inherit;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn[aria-pressed=true]{background:rgba(180,85,255,.2);border-color:var(--accent);color:#fff;font-weight:600}
+label.ctrl{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--muted)}
+input[type=number],select{background:#14162b;border:1px solid var(--line);color:var(--text);border-radius:7px;padding:5px 8px;width:66px;font:13.5px inherit;font-variant-numeric:tabular-nums}
+select{width:auto}
+input[type=search]{background:#14162b;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 11px;min-width:230px;font:14px inherit}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.tenant{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.meta{color:var(--muted);font-size:13.5px}
+.meta code{color:var(--text);background:rgba(255,255,255,.06);padding:2px 7px;border-radius:6px}
+.block{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:rgba(255,255,255,.018)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.tabs{display:flex;flex-wrap:wrap;gap:7px}
+.tab-btn{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 13px;font:600 13.5px/1.3 inherit;cursor:pointer}
+.tab-btn:hover{color:var(--text);border-color:var(--accent)}
+.tab-btn[aria-selected=true]{background:rgba(180,85,255,.18);border-color:var(--accent);color:#fff}
+.scroll-wrap{position:relative}
+.scroll-hint{display:none;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#d6a4ff;background:rgba(180,85,255,.14);border:1px solid rgba(180,85,255,.45);border-radius:999px;padding:3px 10px}
+.scroll-hint.visible{display:inline-flex}
+.scroll-btn{background:rgba(180,85,255,.22);border:1px solid rgba(180,85,255,.5);color:#fff;border-radius:6px;padding:1px 7px;font:600 12px/1.3 inherit;cursor:pointer}
+.scroll-btn:hover{background:var(--accent)}
+.scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--accent) rgba(255,255,255,.07);padding-bottom:4px}
+.scroll::-webkit-scrollbar{height:10px}
+.scroll::-webkit-scrollbar-track{background:rgba(255,255,255,.06);border-radius:6px}
+.scroll::-webkit-scrollbar-thumb{background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px}
+.scroll.has-overflow-right{box-shadow:inset -18px 0 16px -12px rgba(180,85,255,.35)}
+.scroll.has-overflow-left{box-shadow:inset 18px 0 16px -12px rgba(180,85,255,.35)}
+.scroll.has-overflow-left.has-overflow-right{box-shadow:inset 18px 0 16px -12px rgba(180,85,255,.35),inset -18px 0 16px -12px rgba(180,85,255,.35)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+table.vm-tbl{font-size:13.5px}
+th,td{padding:7px 7px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);vertical-align:middle}
+table.vm-tbl th,table.vm-tbl td{padding:6px 5.5px}
+td.wrap{white-space:normal}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:650;font-size:11.5px;line-height:1.25;text-transform:uppercase;letter-spacing:.035em;white-space:normal;vertical-align:bottom}
+thead tr.group-head th{padding:6px 7px;font-size:11.5px;letter-spacing:.05em;white-space:normal;vertical-align:middle;border-bottom:1px solid rgba(255,255,255,.14)}
+th.g-today{color:var(--text);background:rgba(255,255,255,.03);border-left:1px solid var(--line)}
+th.g-stay{color:#ff8fa3;background:rgba(255,92,122,.07);border-left:1px solid rgba(255,92,122,.25)}
+th.g-mig{color:#66e8b1;background:rgba(61,220,151,.07);border-left:1px solid rgba(61,220,151,.25)}
+td.c-today{border-left:1px solid var(--line);font-weight:600}
+td.c-stay{border-left:1px solid rgba(255,92,122,.2);background:rgba(255,92,122,.02)}
+td.c-mig{border-left:1px solid rgba(61,220,151,.2);background:rgba(61,220,151,.02)}
+th button{all:unset;cursor:pointer;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit}
+th button:hover,th button:focus-visible{color:var(--text);text-decoration:underline}
+th[aria-sort=ascending] button::after{content:" \25B2";color:var(--accent)}
+th[aria-sort=descending] button::after{content:" \25BC";color:var(--accent)}
+tbody tr:hover td{background:rgba(180,85,255,.07)}
+tr.total-row td{font-weight:700;border-top:2px solid var(--line)}
+.cell-main{display:block;font-size:14px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.cell-sub{display:block;font-size:12px;color:var(--muted);margin-top:2px;white-space:normal;max-width:280px;line-height:1.3}
+.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:12px;border:1px solid currentColor;line-height:1.45;white-space:nowrap}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.dim{color:var(--muted)}.accent{color:var(--accent)}
+.gen-inline{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gen-inline .meta{font-size:12.5px}
+.gen-v1{color:var(--bad)}.gen-v2{color:var(--warn)}.gen-v3{color:var(--accent2)}.gen-v4,.gen-v5,.gen-v6{color:var(--accent)}
+.note{padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.note:last-child{border-bottom:0}
+.empty{color:var(--muted);padding:8px 0}
+footer{color:var(--muted);font-size:13px;text-align:center}
+@media (max-width:1360px){.brief-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:960px){.hero,.brief-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="panel banner"><strong>Demo data:</strong> synthetic and generated locally. Nothing was read from Azure.</div>
+<header class="panel">
+<div class="bar" style="margin:0">
+<div>
+<h1>Azure VM <span>Lifecycle and Cost</span> Report</h1>
+<p class="sub">VM SKU, Windows Server and SQL Server lifecycle and overlap. Cost projections cover the selected SKU generations.</p>
+<p class="sub">Generated 27/11/2026 00:00 (Europe/London) &middot; Azure Cost Management actual billed cost (Oct 2026 baseline, Nov 2026 MTD fallback for new VMs, Retail 730h fallback if Cost Management unavailable)</p>
+</div>
+
+</div>
+</header>
+<section class="hero">
+<div class="hcard">
+<span class="kicker">1. Current Cost Today</span>
+<span class="big" id="kpi-current-mo">£6,557.15 / mo</span>
+<span class="yr" id="kpi-current-yr">£78,685.80 / yr</span>
+<div class="hpills">
+<span class="hpill">27 instances (25 active / 2 off)</span>
+<span class="hpill">178 vCPUs</span>
+</div>
+</div>
+<div class="hcard stay">
+<span class="kicker">2. Feb 2027 — Do Nothing (Stay on Legacy)</span>
+<span class="big warn" id="kpi-feb-mo">£7,448.96 / mo</span>
+<span class="yr" id="kpi-feb-yr">£89,387.52 / yr</span>
+<div class="hpills">
+<span class="hpill bad" id="kpi-delta-mo">vs Today: +£891.81/mo (+13.6%)</span>
+<span class="hpill bad" id="kpi-delta-yr">+£10,701.72 / yr hike</span>
+</div>
+</div>
+<div class="hcard mig">
+<span class="kicker">3. Feb 2027 — Migrate (Selected Tickbox Plan)</span>
+<span class="big ok" id="kpi-plan-mo">£6,494.15 / mo</span>
+<span class="yr" id="kpi-plan-yr">£77,929.80 / yr · 27 migrated, 0 staying</span>
+<div class="hpills">
+<span class="hpill ok" id="kpi-plan-vs-cur">vs Today: -£63.00/mo (-1.0%)</span>
+<span class="hpill ok" id="kpi-plan-vs-feb">vs Do Nothing: -£954.81/mo (-12.8%) · -£11,457.72/yr</span>
+</div>
+</div>
+</section>
+<section class="panel">
+<div class="brief-grid">
+<div class="bcard" title="17 hiked (+£891.81/mo); 8 active in 0%-hike series/region, 2 deallocated">
+<span class="bk">Hike Exposure</span>
+<span class="bv warn">17 / 27 instances</span>
+<span class="bs">10 at £0 hike</span>
+</div>
+<div class="bcard" title="Cost Management actuals match public Retail PAYG rates">
+<span class="bk">Detected Discount</span>
+<span class="bv " id="brief-disc-val" data-orig-val="Retail PAYG" data-orig-cls="bv ">Retail PAYG</span>
+<span class="bs" id="brief-disc-sub" data-orig-sub="0% discount in actuals">0% discount in actuals</span>
+</div>
+<div class="bcard" title="Top hiked: CONTOSO-CORE-INFRA-PROD-001, CONTOSO-DATA-PLATFORM-PROD-002, CONTOSO-SHARED-SERVICES-PROD-001">
+<span class="bk">Hike Concentration</span>
+<span class="bv">97% in top 3 subs</span>
+<span class="bs">Out of 4 subscriptions</span>
+</div>
+<div class="bcard" title="Azure Advisor Cost recommendations matched to legacy VMs">
+<span class="bk">Azure Advisor</span>
+<span class="bv warn">1 VM flagged</span>
+<span class="bs">1 right-size</span>
+</div>
+<div class="bcard" title="Sufficient regional target vCPU family headroom across all scanned subscriptions">
+<span class="bk">Quota &amp; RIs</span>
+<span class="bv ok">Quotas ready</span>
+<span class="bs">1 active RI</span>
+</div>
+</div>
+</section>
+<section class="panel" id="hike-simulator" data-symbol="£" data-initial-mode="service-health">
+<div class="toolbar">
+<div class="tgroup">
+<label class="ctrl"><strong>Target:</strong> <select id="sim-target-tier"><option value="v5-payg" selected>v5 Bridge (PAYG)</option><option value="v6-payg">v6 / v7 Strategic (PAYG)</option><option value="v5-ri">v5 Bridge + 3-Year RI/SP</option><option value="v6-ri">v6 / v7 + 3-Year RI/SP</option></select></label>
+<label class="chip"><input type="checkbox" class="gen-mig-check" data-gen="v1" id="sim-mig-v1" checked> v1 fleet</label><label class="chip"><input type="checkbox" class="gen-mig-check" data-gen="v2" id="sim-mig-v2" checked> v2 fleet</label><label class="chip"><input type="checkbox" class="gen-mig-check" data-gen="v3" id="sim-mig-v3" checked> v3 fleet</label>
+<label class="chip"><input type="checkbox" id="sim-shut-idle"> Stop Advisor idle VMs</label>
+</div>
+<div class="tgroup">
+<button type="button" class="btn" data-mig-preset="all">All Legacy</button>
+<button type="button" class="btn" data-mig-preset="v1v2">v1 &amp; v2 Only (+25%)</button>
+<button type="button" class="btn" data-mig-preset="cheaper-feb">Savings Only</button>
+<button type="button" class="btn" data-mig-preset="none">None</button>
+</div>
+</div>
+<details class="adv">
+<summary>Assumptions, Cost Baseline &amp; Custom Hike Rules</summary>
+<div class="toolbar adv-body">
+<div class="tgroup">
+<label class="ctrl"><strong>Cost Baseline:</strong> <select id="sim-cost-source"><option value="auto" selected>Actual Billed (Oct 2026 / Nov 2026)</option><option value="last-month">Oct 2026 Actual Only</option><option value="mtd">Nov 2026 MTD Extrapolated</option><option value="retail-scheduled">Retail × Schedule Hrs</option><option value="retail">Retail 24×7 (730h)</option></select></label>
+<label class="chip"><input type="checkbox" id="sim-dealloc"> +Deallocated (if 24×7)</label>
+</div>
+<div class="tgroup">
+<span class="meta"><strong>Feb 2027 Hike:</strong></span>
+<button type="button" class="btn" data-mode="service-health" aria-pressed="true">Service Health (v1/v2 +25%, v3 Regional)</button>
+<button type="button" class="btn" data-mode="legacy-25" aria-pressed="false">All +25%</button>
+<button type="button" class="btn" data-mode="custom" aria-pressed="false">Custom</button>
+<label class="ctrl">v1% <input type="number" id="sim-v1" step="0.5" value="25"></label>
+<label class="ctrl">v2% <input type="number" id="sim-v2" step="0.5" value="25"></label>
+<label class="ctrl">v3% <input type="number" id="sim-v3" step="0.5" value="0"></label>
+</div>
+</div>
+</details>
+</section>
+<section class="panel">
+<div class="bar"><h3>By VM Generation</h3></div>
+<div class="scroll">
+<table>
+<thead>
+<tr class="group-head">
+<th colspan="3">Fleet Footprint</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th>Generation</th>
+<th class="num">Instances (Run / Off)</th>
+<th class="num">vCPUs</th>
+<th class="num" title="Current monthly spend before February 2027 price hikes">Spend Today</th>
+<th class="num" title="Projected monthly spend in February 2027 if left on legacy SKUs">Unmigrated Spend</th>
+<th class="num" title="Extra monthly cost added in February 2027 by legacy/regional price hikes">Hike Penalty</th>
+<th class="num" title="Projected monthly spend under your selected migration plan above">Migrated Spend</th>
+<th class="num" title="Monthly difference between your Migration Plan and Unmigrated Feb 2027 spend">Saving vs Do Nothing</th>
+<th class="num" title="Monthly spend after migrating onto modern v5/v6 SKUs (which unlocks new 3-Year Reserved Instances)">Migrated + 3Y RI</th>
+</tr></thead><tbody>
+<tr class="gen-summary-row" data-gen-summary="v1"><td class="wrap"><span class="gen-inline"><span class="badge gen-v1">v1</span><span class="meta">Retires May/Nov 2028 · RI Unavailable</span></span></td><td class="num">6 (6 / 0)</td><td class="num">16</td><td class="num c-today" data-col="cur">£580.91</td><td class="num warn c-stay" data-col="feb">£726.14</td><td class="num bad" data-col="delta">+£145.23 (+25%)</td><td class="num ok c-mig" data-col="v5">£521.32</td><td class="num ok" data-col="v5save">Saves £204.82 (-28.2%)</td><td class="num ok" data-col="v5ri">£288.24</td></tr>
+<tr class="gen-summary-row" data-gen-summary="v2"><td class="wrap"><span class="gen-inline"><span class="badge gen-v2">v2</span><span class="meta">Retires May/Nov 2028 · RI Unavailable</span></span></td><td class="num">9 (9 / 0)</td><td class="num">64</td><td class="num c-today" data-col="cur">£2,859.08</td><td class="num warn c-stay" data-col="feb">£3,573.86</td><td class="num bad" data-col="delta">+£714.78 (+25%)</td><td class="num ok c-mig" data-col="v5">£2,634.39</td><td class="num ok" data-col="v5save">Saves £939.47 (-26.3%)</td><td class="num ok" data-col="v5ri">£1,426.60</td></tr>
+<tr class="gen-summary-row" data-gen-summary="v3"><td class="wrap"><span class="gen-inline"><span class="badge gen-v3">v3</span><span class="meta">Retires Nov 2029 · RI Unavailable</span></span></td><td class="num">12 (10 / 2)</td><td class="num">98</td><td class="num c-today" data-col="cur">£3,117.16</td><td class="num warn c-stay" data-col="feb">£3,148.96</td><td class="num bad" data-col="delta">+£31.80 (+1.0%)</td><td class="num ok c-mig" data-col="v5">£3,338.44</td><td class="num bad" data-col="v5save">+£189.48 (+6.0%)</td><td class="num ok" data-col="v5ri">£1,410.65</td></tr>
+<tr class="gen-summary-row total-row" data-gen-summary="Total"><td class="wrap"><span class="gen-inline"><span class="badge accent">Total</span><span class="meta">All selected generations</span></span></td><td class="num">27 (25 / 2)</td><td class="num">178</td><td class="num c-today" data-col="cur">£6,557.15</td><td class="num warn c-stay" data-col="feb">£7,448.96</td><td class="num bad" data-col="delta">+£891.81 (+13.6%)</td><td class="num ok c-mig" data-col="v5">£6,494.15</td><td class="num ok" data-col="v5save">Saves £954.81 (-12.8%)</td><td class="num ok" data-col="v5ri">£3,125.49</td></tr>
+</tbody></table></div></section>
+<section class="panel tenant">
+<div class="bar">
+<div>
+<h2>Contoso Production (Demo)</h2>
+<div class="meta">
+<code>11111111-1111-4111-8111-111111111111</code>
+ &middot; prod.contoso.example
+ &middot; 3 subscriptions visible
+ &middot; 17 resources scanned
+ &middot; 15 legacy deployments
+ &middot; <a href="#all-vms-0-section">All VM inventory</a>
+</div></div>
+<div class="tabs">
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="subs" aria-selected="true">By Subscription (3)</button>
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="skus" aria-selected="false">By SKU (11)</button>
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="waves" aria-selected="false">By Wave (2)</button>
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="mgs" aria-selected="false">By Management Group (3)</button>
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="vms" aria-selected="false">VM Inventory (15)</button>
+<button type="button" class="tab-btn" data-tab-group="t-0" data-tab-target="all" aria-selected="false">Show All</button>
+</div>
+</div>
+<div class="block tab-pane" data-tab-group="t-0" data-pane="subs">
+<div class="bar">
+<h3>By Subscription (3 subscriptions)</h3>
+<input type="search" placeholder="Filter subscriptions…" data-filter="subs-0">
+</div>
+<div class="scroll">
+<table class="sortable" id="subs-0">
+<thead>
+<tr class="group-head">
+<th colspan="3">Subscription &amp; Instances</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="2" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th><button type="button">Subscription</button></th>
+<th class="num"><button type="button">Instances (v1 / v2 / v3)</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="sub-summary-row" data-sub-key="11111111-1111-4111-8111-111111111111|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"><td class="wrap" data-sort="CONTOSO-CORE-INFRA-PROD-001" title="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"><span class="cell-main">CONTOSO-CORE-INFRA-PROD-001</span><span class="cell-sub">Production Landing Zones</span></td><td class="num" data-sort="11">11 (2 / 2 / 7)</td><td class="num" data-sort="76">76</td><td class="num c-today" data-sort="3069.27" data-col="cur">£3,069.27</td><td class="num warn c-stay" data-sort="3462.54" data-col="feb">£3,462.54</td><td class="num bad" data-sort="393.27" data-col="delta">+£393.27 (+12.8%)</td><td class="num ok c-mig" data-sort="2723.76" data-col="v5">£2,723.76</td><td class="num ok" data-sort="738.78" data-col="v5save">Saves £738.78 (-21.3%)</td></tr>
+<tr class="sub-summary-row" data-sub-key="11111111-1111-4111-8111-111111111111|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"><td class="wrap" data-sort="CONTOSO-DATA-PLATFORM-PROD-002" title="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"><span class="cell-main">CONTOSO-DATA-PLATFORM-PROD-002</span><span class="cell-sub">Data &amp; Analytics Platform</span></td><td class="num" data-sort="8">8 (1 / 5 / 2)</td><td class="num" data-sort="76">76</td><td class="num c-today" data-sort="2834.73" data-col="cur">£2,834.73</td><td class="num warn c-stay" data-sort="3203.01" data-col="feb">£3,203.01</td><td class="num bad" data-sort="368.28" data-col="delta">+£368.28 (+13.0%)</td><td class="num ok c-mig" data-sort="3013.51" data-col="v5">£3,013.51</td><td class="num ok" data-sort="189.50" data-col="v5save">Saves £189.50 (-5.9%)</td></tr>
+<tr class="sub-summary-row" data-sub-key="11111111-1111-4111-8111-111111111111|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"><td class="wrap" data-sort="CONTOSO-SHARED-SERVICES-PROD-001" title="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"><span class="cell-main">CONTOSO-SHARED-SERVICES-PROD-001</span><span class="cell-sub">Shared Platform Services</span></td><td class="num" data-sort="4">4 (2 / 1 / 1)</td><td class="num" data-sort="14">14</td><td class="num c-today" data-sort="434.86" data-col="cur">£434.86</td><td class="num warn c-stay" data-sort="534.00" data-col="feb">£534.00</td><td class="num bad" data-sort="99.14" data-col="delta">+£99.14 (+22.8%)</td><td class="num ok c-mig" data-sort="518.30" data-col="v5">£518.30</td><td class="num ok" data-sort="15.70" data-col="v5save">Saves £15.70 (-2.9%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-0" data-pane="skus" hidden>
+<div class="bar">
+<h3>By Legacy SKU (11 SKUs — tick/untick to toggle migration)</h3>
+<input type="search" placeholder="Filter SKUs…" data-filter="skus-0">
+</div>
+<div class="scroll">
+<table class="sortable" id="skus-0">
+<thead>
+<tr class="group-head">
+<th colspan="4">Legacy SKU &amp; Footprint</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th>Mig</th>
+<th><button type="button">Legacy SKU</button></th>
+<th class="num"><button type="button">Inst (Act/Off)</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th><button type="button">Target Modern SKU</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_D4_v2" data-gen="v2"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_D4_v2" checked title="Toggle migration for Standard_D4_v2"></td><td class="wrap" data-sort="Standard_D4_v2"><span class="cell-main">Standard_D4_v2 <span class="badge gen-v2">v2</span></span><span class="cell-sub">Dv2 · Retires 01/05/2028 · uksouth</span></td><td class="num" data-sort="2">2 (2/0)</td><td class="num" data-sort="16">16</td><td class="num c-today" data-sort="1264.06" data-col="cur">£1,264.06</td><td class="num warn c-stay" data-sort="1580.08" data-col="feb">£1,580.08</td><td class="num bad" data-sort="316.02" data-col="delta">+£316.02 (+25%)</td><td data-sort="Standard_D8ds_v5"><span class="cell-main">Standard_D8ds_v5</span><span class="cell-sub">v6: Standard_D8s_v6</span></td><td class="num ok c-mig" data-sort="979.06" data-col="v5"><span class="cell-main">£979.06</span><span class="cell-sub" data-col="migsub">vs Today: -£285.00</span></td><td class="num ok" data-sort="601.02" data-col="v5save">Saves £601.02 (-38.0%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_F8s_v2" data-gen="v2"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_F8s_v2" checked title="Toggle migration for Standard_F8s_v2"></td><td class="wrap" data-sort="Standard_F8s_v2"><span class="cell-main">Standard_F8s_v2 <span class="badge gen-v2">v2</span></span><span class="cell-sub">Fsv2 · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="4">4 (4/0)</td><td class="num" data-sort="32">32</td><td class="num c-today" data-sort="868.41" data-col="cur">£868.41</td><td class="num warn c-stay" data-sort="1085.51" data-col="feb">£1,085.51</td><td class="num bad" data-sort="217.10" data-col="delta">+£217.10 (+25%)</td><td data-sort="Standard_D8lds_v5"><span class="cell-main">Standard_D8lds_v5</span><span class="cell-sub">v6: Standard_F8als_v6</span></td><td class="num ok c-mig" data-sort="1009.74" data-col="v5"><span class="cell-main">£1,009.74</span><span class="cell-sub" data-col="migsub">vs Today: +£141.33</span></td><td class="num ok" data-sort="75.77" data-col="v5save">Saves £75.77 (-7.0%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_DS13_v2" data-gen="v2"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_DS13_v2" checked title="Toggle migration for Standard_DS13_v2"></td><td class="wrap" data-sort="Standard_DS13_v2"><span class="cell-main">Standard_DS13_v2 <span class="badge gen-v2">v2</span></span><span class="cell-sub">Dsv2 · Retires 01/05/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="8">8</td><td class="num c-today" data-sort="475.96" data-col="cur">£475.96</td><td class="num warn c-stay" data-sort="594.95" data-col="feb">£594.95</td><td class="num bad" data-sort="118.99" data-col="delta">+£118.99 (+25%)</td><td data-sort="Standard_E8ds_v5"><span class="cell-main">Standard_E8ds_v5</span><span class="cell-sub">v6: Standard_E8s_v6</span></td><td class="num ok c-mig" data-sort="371.06" data-col="v5"><span class="cell-main">£371.06</span><span class="cell-sub" data-col="migsub">vs Today: -£104.90</span></td><td class="num ok" data-sort="223.89" data-col="v5save">Saves £223.89 (-37.6%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_DS2" data-gen="v1"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_DS2" checked title="Toggle migration for Standard_DS2"></td><td class="wrap" data-sort="Standard_DS2"><span class="cell-main">Standard_DS2 <span class="badge gen-v1">v1</span></span><span class="cell-sub">Ds · Retires 01/05/2028 · uksouth, ukwest</span></td><td class="num" data-sort="2">2 (2/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="309.00" data-col="cur">£309.00</td><td class="num warn c-stay" data-sort="386.25" data-col="feb">£386.25</td><td class="num bad" data-sort="77.25" data-col="delta">+£77.25 (+25%)</td><td data-sort="Standard_D2ds_v5"><span class="cell-main">Standard_D2ds_v5</span><span class="cell-sub">v6: Standard_D2s_v6</span></td><td class="num ok c-mig" data-sort="248.49" data-col="v5"><span class="cell-main">£248.49</span><span class="cell-sub" data-col="migsub">vs Today: -£60.51</span></td><td class="num ok" data-sort="137.76" data-col="v5save">Saves £137.76 (-35.7%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_A4_v2" data-gen="v2"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_A4_v2" checked title="Toggle migration for Standard_A4_v2"></td><td class="wrap" data-sort="Standard_A4_v2"><span class="cell-main">Standard_A4_v2 <span class="badge gen-v2">v2</span></span><span class="cell-sub">Av2 · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="188.63" data-col="cur">£188.63</td><td class="num warn c-stay" data-sort="235.79" data-col="feb">£235.79</td><td class="num bad" data-sort="47.16" data-col="delta">+£47.16 (+25%)</td><td data-sort="Standard_D4lds_v5"><span class="cell-main">Standard_D4lds_v5</span><span class="cell-sub">v6: Standard_D4ls_v6</span></td><td class="num ok c-mig" data-sort="227.25" data-col="v5"><span class="cell-main">£227.25</span><span class="cell-sub" data-col="migsub">vs Today: +£38.62</span></td><td class="num ok" data-sort="8.54" data-col="v5save">Saves £8.54 (-3.6%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_F4s" data-gen="v1"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_F4s" checked title="Toggle migration for Standard_F4s"></td><td class="wrap" data-sort="Standard_F4s"><span class="cell-main">Standard_F4s <span class="badge gen-v1">v1</span></span><span class="cell-sub">Fs · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="128.77" data-col="cur">£128.77</td><td class="num warn c-stay" data-sort="160.96" data-col="feb">£160.96</td><td class="num bad" data-sort="32.19" data-col="delta">+£32.19 (+25%)</td><td data-sort="Standard_D4lds_v5"><span class="cell-main">Standard_D4lds_v5</span><span class="cell-sub">v6: Standard_F4als_v6</span></td><td class="num ok c-mig" data-sort="126.22" data-col="v5"><span class="cell-main">£126.22</span><span class="cell-sub" data-col="migsub">vs Today: -£2.55</span></td><td class="num ok" data-sort="34.74" data-col="v5save">Saves £34.74 (-21.6%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_B4ms" data-gen="v1"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_B4ms" checked title="Toggle migration for Standard_B4ms"></td><td class="wrap" data-sort="Standard_B4ms"><span class="cell-main">Standard_B4ms <span class="badge gen-v1">v1</span></span><span class="cell-sub">Bv1 · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="101.18" data-col="cur">£101.18</td><td class="num warn c-stay" data-sort="126.48" data-col="feb">£126.48</td><td class="num bad" data-sort="25.30" data-col="delta">+£25.30 (+25%)</td><td data-sort="Standard_B4s_v2"><span class="cell-main">Standard_B4s_v2</span><span class="cell-sub">v6: Standard_D4s_v6</span></td><td class="num ok c-mig" data-sort="103.66" data-col="v5"><span class="cell-main">£103.66</span><span class="cell-sub" data-col="migsub">vs Today: +£2.48</span></td><td class="num ok" data-sort="22.82" data-col="v5save">Saves £22.82 (-18.0%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_D4s_v3" data-gen="v3"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_D4s_v3" checked title="Toggle migration for Standard_D4s_v3"></td><td class="wrap" data-sort="Standard_D4s_v3"><span class="cell-main">Standard_D4s_v3 <span class="badge gen-v3">v3</span></span><span class="cell-sub">Dsv3 · Retires 15/11/2029 · northeurope</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="119.72" data-col="cur">£119.72</td><td class="num warn c-stay" data-sort="140.07" data-col="feb">£140.07</td><td class="num bad" data-sort="20.35" data-col="delta">+£20.35 (+17%)</td><td data-sort="Standard_D4ds_v5"><span class="cell-main">Standard_D4ds_v5</span><span class="cell-sub">v6: Standard_D4s_v6</span></td><td class="num ok c-mig" data-sort="161.48" data-col="v5"><span class="cell-main">£161.48</span><span class="cell-sub" data-col="migsub">vs Today: +£41.76</span></td><td class="num bad" data-sort="-21.41" data-col="v5save">+£21.41 (+15.3%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_B2s" data-gen="v1"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_B2s" checked title="Toggle migration for Standard_B2s"></td><td class="wrap" data-sort="Standard_B2s"><span class="cell-main">Standard_B2s <span class="badge gen-v1">v1</span></span><span class="cell-sub">Bv1 · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="2">2</td><td class="num c-today" data-sort="25.33" data-col="cur">£25.33</td><td class="num warn c-stay" data-sort="31.66" data-col="feb">£31.66</td><td class="num bad" data-sort="6.33" data-col="delta">+£6.33 (+25.0%)</td><td data-sort="Standard_B2ls_v2"><span class="cell-main">Standard_B2ls_v2</span><span class="cell-sub">v6: Standard_D2ls_v6</span></td><td class="num ok c-mig" data-sort="25.91" data-col="v5"><span class="cell-main">£25.91</span><span class="cell-sub" data-col="migsub">vs Today: +£0.58</span></td><td class="num ok" data-sort="5.75" data-col="v5save">Saves £5.75 (-18.2%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_D8s_v3" data-gen="v3"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_D8s_v3" checked title="Toggle migration for Standard_D8s_v3"></td><td class="wrap" data-sort="Standard_D8s_v3"><span class="cell-main">Standard_D8s_v3 <span class="badge gen-v3">v3</span></span><span class="cell-sub">Dsv3 · Retires 15/11/2029 · uksouth, ukwest</span></td><td class="num" data-sort="7">7 (6/1)</td><td class="num" data-sort="56">56</td><td class="num c-today" data-sort="1496.21" data-col="cur">£1,496.21</td><td class="num warn c-stay" data-sort="1496.21" data-col="feb">£1,496.21</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td data-sort="Standard_D8s_v5"><span class="cell-main">Standard_D8s_v5</span><span class="cell-sub">v6: Standard_D8s_v6</span></td><td class="num ok c-mig" data-sort="1496.21" data-col="v5"><span class="cell-main">£1,496.21</span><span class="cell-sub" data-col="migsub"></span></td><td class="num dim" data-sort="0.00" data-col="v5save">No change (£0)</td></tr>
+<tr class="sku-summary-row" data-sku-key="11111111-1111-4111-8111-111111111111|Standard_E16s_v3" data-gen="v3"><td><input type="checkbox" class="sku-mig-check" data-tenant="11111111-1111-4111-8111-111111111111" data-sku="Standard_E16s_v3" checked title="Toggle migration for Standard_E16s_v3"></td><td class="wrap" data-sort="Standard_E16s_v3"><span class="cell-main">Standard_E16s_v3 <span class="badge gen-v3">v3</span></span><span class="cell-sub">Esv3 · Retires 15/11/2029 · uksouth, ukwest</span></td><td class="num" data-sort="2">2 (2/0)</td><td class="num" data-sort="32">32</td><td class="num c-today" data-sort="1361.59" data-col="cur">£1,361.59</td><td class="num warn c-stay" data-sort="1361.59" data-col="feb">£1,361.59</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td data-sort="Standard_E16ds_v5"><span class="cell-main">Standard_E16ds_v5</span><span class="cell-sub">v6: Standard_E16s_v6</span></td><td class="num ok c-mig" data-sort="1506.49" data-col="v5"><span class="cell-main">£1,506.49</span><span class="cell-sub" data-col="migsub">vs Today: +£144.90</span></td><td class="num bad" data-sort="-144.90" data-col="v5save">+£144.90 (+10.6%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-0" data-pane="waves" hidden>
+<div class="bar"><h3>By Migration Wave</h3></div>
+<div class="scroll">
+<table>
+<thead>
+<tr class="group-head">
+<th colspan="3">Migration Wave</th>
+<th class="num g-today">1. Today</th>
+<th class="num g-stay">2. Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th>Wave</th>
+<th class="num">Instances</th>
+<th class="num">vCPUs</th>
+<th class="num">Spend Today / mo</th>
+<th class="num">Unmigrated / mo</th>
+<th class="num">Migrated / mo</th>
+<th class="num">Saving vs Doing Nothing</th>
+<th class="num">Migrated + 3Y RI / mo</th>
+</tr></thead><tbody>
+<tr class="wave-summary-row" data-wave-key="11111111-1111-4111-8111-111111111111|Wave 1: Drop-in v5 Resize (SCSI)"><td class="wrap">Wave 1: Drop-in v5 Resize (SCSI)</td><td class="num">17</td><td class="num">118</td><td class="num c-today" data-col="cur">£4,842.65</td><td class="num warn c-stay" data-col="feb">£5,703.34</td><td class="num ok c-mig" data-col="v5">£4,759.36</td><td class="num ok" data-col="v5save">Saves £943.98 (-16.6%)</td><td class="num ok" data-col="v5ri">£2,351.10</td></tr>
+<tr class="wave-summary-row" data-wave-key="11111111-1111-4111-8111-111111111111|Wave 2: Managed Pool Replace (AKS/PaaS)"><td class="wrap">Wave 2: Managed Pool Replace (AKS/PaaS)</td><td class="num">6</td><td class="num">48</td><td class="num c-today" data-col="cur">£1,496.21</td><td class="num warn c-stay" data-col="feb">£1,496.21</td><td class="num ok c-mig" data-col="v5">£1,496.21</td><td class="num dim" data-col="v5save">No change (£0)</td><td class="num ok" data-col="v5ri">£628.53</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-0" data-pane="mgs" hidden>
+<div class="bar">
+<h3>By Management Group (3 groups)</h3>
+<input type="search" placeholder="Filter management groups…" data-filter="mgs-0">
+</div>
+<div class="scroll">
+<table class="sortable" id="mgs-0">
+<thead>
+<tr class="group-head">
+<th colspan="4">Management Group &amp; Footprint</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="2" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th><button type="button">Management Group</button></th>
+<th class="num"><button type="button">Subscriptions</button></th>
+<th class="num"><button type="button">Instances</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="mg-summary-row" data-mg-key="11111111-1111-4111-8111-111111111111|Production Landing Zones"><td class="wrap" data-sort="Production Landing Zones">Production Landing Zones</td><td class="num" data-sort="1">1</td><td class="num" data-sort="11">11</td><td class="num" data-sort="76">76</td><td class="num c-today" data-sort="3069.27" data-col="cur">£3,069.27</td><td class="num warn c-stay" data-sort="3462.54" data-col="feb">£3,462.54</td><td class="num bad" data-sort="393.27" data-col="delta">+£393.27 (+12.8%)</td><td class="num ok c-mig" data-sort="2723.76" data-col="v5">£2,723.76</td><td class="num ok" data-sort="738.78" data-col="v5save">Saves £738.78 (-21.3%)</td></tr>
+<tr class="mg-summary-row" data-mg-key="11111111-1111-4111-8111-111111111111|Data &amp; Analytics Platform"><td class="wrap" data-sort="Data &amp; Analytics Platform">Data &amp; Analytics Platform</td><td class="num" data-sort="1">1</td><td class="num" data-sort="8">8</td><td class="num" data-sort="76">76</td><td class="num c-today" data-sort="2834.73" data-col="cur">£2,834.73</td><td class="num warn c-stay" data-sort="3203.01" data-col="feb">£3,203.01</td><td class="num bad" data-sort="368.28" data-col="delta">+£368.28 (+13.0%)</td><td class="num ok c-mig" data-sort="3013.51" data-col="v5">£3,013.51</td><td class="num ok" data-sort="189.50" data-col="v5save">Saves £189.50 (-5.9%)</td></tr>
+<tr class="mg-summary-row" data-mg-key="11111111-1111-4111-8111-111111111111|Shared Platform Services"><td class="wrap" data-sort="Shared Platform Services">Shared Platform Services</td><td class="num" data-sort="1">1</td><td class="num" data-sort="4">4</td><td class="num" data-sort="14">14</td><td class="num c-today" data-sort="434.86" data-col="cur">£434.86</td><td class="num warn c-stay" data-sort="534.00" data-col="feb">£534.00</td><td class="num bad" data-sort="99.14" data-col="delta">+£99.14 (+22.8%)</td><td class="num ok c-mig" data-sort="518.30" data-col="v5">£518.30</td><td class="num ok" data-sort="15.70" data-col="v5save">Saves £15.70 (-2.9%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-0" data-pane="vms" hidden>
+<div class="bar">
+<h3>VM &amp; Scale Set Inventory (<span data-count-for="vms-0">15 items</span>)</h3>
+<div class="controls">
+<label class="chip"><input type="checkbox" data-hiked-filter="vms-0"> Hiked (&gt;£0) only</label>
+<label class="chip"><input type="checkbox" data-active-filter="vms-0"> Active only</label>
+<select data-gen-filter="vms-0"><option value="">All generations</option><option value="v1">v1 only</option><option value="v2">v2 only</option><option value="v3">v3 only</option></select>
+<input type="search" placeholder="Search VM, SKU, subscription, RG…" data-filter="vms-0">
+</div></div>
+<div class="scroll">
+<table class="sortable vm-tbl" id="vms-0">
+<thead>
+<tr class="group-head">
+<th colspan="3">Resource &amp; Legacy Config</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+<th>Alerts</th>
+</tr>
+<tr>
+<th>Mig</th>
+<th><button type="button">Resource</button></th>
+<th><button type="button">Legacy SKU &amp;amp; State</button></th>
+<th class="num"><button type="button">Spend Today</button></th>
+<th class="num"><button type="button">Unmigrated</button></th>
+<th class="num"><button type="button">Hike Penalty</button></th>
+<th><button type="button">Target Modern SKU</button></th>
+<th class="num"><button type="button">Migrated</button></th>
+<th class="num"><button type="button">Saving vs Do Nothing</button></th>
+<th><button type="button">Signals</button></th>
+</tr></thead><tbody>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" data-mg="Data &amp; Analytics Platform" data-sku="Standard_F8s_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="4" data-idle="0" data-live-delta="217.10" data-v5-sku="Standard_D8lds_v5" data-v6-sku="Standard_F8als_v6" data-prov-cur="868.41" data-sched-cur="868.41" data-has-cm="1" data-lm-cost="868.41" data-mtd-ext="868.42" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="1.1627" data-v6-ratio="1.0168" data-v5-ri-24x7="423.98" data-v6-ri-24x7="370.84"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vmss-etl-workers" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2/resourceGroups/rg-etl-prd-uks-001/providers/Microsoft.Compute/virtualMachineScaleSets/vmss-etl-workers"><span class="cell-main">vmss-etl-workers (×4)</span><span class="cell-sub">CONTOSO-DATA-PLATFORM-PROD-002 · rg-etl-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_F8s_v2"><span class="cell-main">Standard_F8s_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">32 vCPU · Linux · £0.2974/hr · 2880h</span></td><td class="num c-today" data-sort="868.41" data-col="cur">£868.41</td><td class="num warn c-stay" data-sort="1085.51" data-col="feb">£1,085.51</td><td class="num bad" data-sort="217.10" data-col="delta">+£217.10 (+25%)</td><td class="wrap" data-sort="Standard_D8lds_v5" title="az vmss update -g rg-etl-prd-uks-001 -n vmss-etl-workers --set sku.name=Standard_D8lds_v5 (v5 keeps SCSI; v6 requires Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D8lds_v5</span><span class="cell-sub">Wave 1 · VM Scale Set</span></td><td class="num ok c-mig" data-sort="1009.74" data-col="v5"><span class="cell-main">£1,009.74</span><span class="cell-sub" data-col="migsub">vs Today: +£141.33</span></td><td class="num ok" data-sort="75.77" data-col="v5save">Saves £75.77 (-7.0%)</td><td class="wrap" title="Quota OK (234 free / 250 standardDldsv5Family) | Not migrating: +25% on Standard_F8s_v2 from Feb 2027 · Migrating to Standard_D8lds_v5: +16.3% vs today (new SKU rate/size uplift), saves 7.0% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_D4_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="158.01" data-v5-sku="Standard_D8ds_v5" data-v6-sku="Standard_D8s_v6" data-prov-cur="632.03" data-sched-cur="632.03" data-has-cm="1" data-lm-cost="632.03" data-mtd-ext="632.03" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.7745" data-v6-ratio="0.7272" data-v5-ri-24x7="322.73" data-v6-ri-24x7="307.84"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-erp-app-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/rg-app-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-erp-app-01"><span class="cell-main">vm-erp-app-01</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · rg-app-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_D4_v2"><span class="cell-main">Standard_D4_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">8 vCPU · Windows · £0.8658/hr · 720h</span></td><td class="num c-today" data-sort="632.03" data-col="cur">£632.03</td><td class="num warn c-stay" data-sort="790.04" data-col="feb">£790.04</td><td class="num bad" data-sort="158.01" data-col="delta">+£158.01 (+25%)</td><td class="wrap" data-sort="Standard_D8ds_v5" title="az vm resize -g rg-app-prd-uks-001 -n vm-erp-app-01 --size Standard_D8ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D8ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="489.53" data-col="v5"><span class="cell-main">£489.53</span><span class="cell-sub" data-col="migsub">vs Today: -£142.50</span></td><td class="num ok" data-sort="300.51" data-col="v5save">Saves £300.51 (-38.0%)</td><td class="wrap" title="Advisor: Right-size to Standard_D2s_v5, CPU P95 4% | Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +25% on Standard_D4_v2 from Feb 2027 · Migrating to Standard_D8ds_v5: -22.6% vs today (new SKU is cheaper), saves 38.0% vs not migrating in Feb 2027"><span class="badge warn">Advisor: Right-size</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_D4_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="158.01" data-v5-sku="Standard_D8ds_v5" data-v6-sku="Standard_D8s_v6" data-prov-cur="632.03" data-sched-cur="632.03" data-has-cm="1" data-lm-cost="632.03" data-mtd-ext="632.03" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.7745" data-v6-ratio="0.7272" data-v5-ri-24x7="322.73" data-v6-ri-24x7="307.84"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-erp-app-02" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/rg-app-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-erp-app-02"><span class="cell-main">vm-erp-app-02</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · rg-app-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_D4_v2"><span class="cell-main">Standard_D4_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">8 vCPU · Windows · £0.8658/hr · 720h</span></td><td class="num c-today" data-sort="632.03" data-col="cur">£632.03</td><td class="num warn c-stay" data-sort="790.04" data-col="feb">£790.04</td><td class="num bad" data-sort="158.01" data-col="delta">+£158.01 (+25%)</td><td class="wrap" data-sort="Standard_D8ds_v5" title="az vm resize -g rg-app-prd-uks-001 -n vm-erp-app-02 --size Standard_D8ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D8ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="489.53" data-col="v5"><span class="cell-main">£489.53</span><span class="cell-sub" data-col="migsub">vs Today: -£142.50</span></td><td class="num ok" data-sort="300.51" data-col="v5save">Saves £300.51 (-38.0%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +25% on Standard_D4_v2 from Feb 2027 · Migrating to Standard_D8ds_v5: -22.6% vs today (new SKU is cheaper), saves 38.0% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" data-mg="Data &amp; Analytics Platform" data-sku="Standard_DS13_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="118.99" data-v5-sku="Standard_E8ds_v5" data-v6-sku="Standard_E8s_v6" data-prov-cur="475.96" data-sched-cur="475.96" data-has-cm="1" data-lm-cost="475.96" data-mtd-ext="475.96" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.7796" data-v6-ratio="0.7387" data-v5-ri-24x7="155.85" data-v6-ri-24x7="147.68"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-sql-legacy-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2/resourceGroups/rg-sql-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-sql-legacy-01"><span class="cell-main">vm-sql-legacy-01</span><span class="cell-sub">CONTOSO-DATA-PLATFORM-PROD-002 · rg-sql-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_DS13_v2"><span class="cell-main">Standard_DS13_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">8 vCPU · Windows AHB · £0.6520/hr · 720h</span></td><td class="num c-today" data-sort="475.96" data-col="cur">£475.96</td><td class="num warn c-stay" data-sort="594.95" data-col="feb">£594.95</td><td class="num bad" data-sort="118.99" data-col="delta">+£118.99 (+25%)</td><td class="wrap" data-sort="Standard_E8ds_v5" title="az vm resize -g rg-sql-prd-uks-001 -n vm-sql-legacy-01 --size Standard_E8ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_E8ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="371.06" data-col="v5"><span class="cell-main">£371.06</span><span class="cell-sub" data-col="migsub">vs Today: -£104.90</span></td><td class="num ok" data-sort="223.89" data-col="v5save">Saves £223.89 (-37.6%)</td><td class="wrap" title="Quota OK (168 free / 200 standardEDSv5Family) | Not migrating: +25% on Standard_DS13_v2 from Feb 2027 · Migrating to Standard_E8ds_v5: -22.0% vs today (new SKU is cheaper), saves 37.6% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3" data-mg="Shared Platform Services" data-sku="Standard_A4_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="47.16" data-v5-sku="Standard_D4lds_v5" data-v6-sku="Standard_D4ls_v6" data-prov-cur="188.63" data-sched-cur="188.63" data-has-cm="1" data-lm-cost="188.63" data-mtd-ext="188.63" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="1.2047" data-v6-ratio="1.1099" data-v5-ri-24x7="154.03" data-v6-ri-24x7="145.34"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-cmg-proxy-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/resourceGroups/rg-cmg-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-cmg-proxy-01"><span class="cell-main">vm-cmg-proxy-01</span><span class="cell-sub">CONTOSO-SHARED-SERVICES-PROD-001 · rg-cmg-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_A4_v2"><span class="cell-main">Standard_A4_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Windows · £0.2584/hr · 720h</span></td><td class="num c-today" data-sort="188.63" data-col="cur">£188.63</td><td class="num warn c-stay" data-sort="235.79" data-col="feb">£235.79</td><td class="num bad" data-sort="47.16" data-col="delta">+£47.16 (+25%)</td><td class="wrap" data-sort="Standard_D4lds_v5" title="az vm resize -g rg-cmg-prd-uks-001 -n vm-cmg-proxy-01 --size Standard_D4lds_v5 (v5/Bsv2 keep SCSI; v6 requires Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D4lds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="227.25" data-col="v5"><span class="cell-main">£227.25</span><span class="cell-sub" data-col="migsub">vs Today: +£38.62</span></td><td class="num ok" data-sort="8.54" data-col="v5save">Saves £8.54 (-3.6%)</td><td class="wrap" title="Quota OK (234 free / 250 standardDldsv5Family) | Not migrating: +25% on Standard_A4_v2 from Feb 2027 · Migrating to Standard_D4lds_v5: +20.5% vs today (new SKU rate/size uplift), saves 3.6% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_DS2" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="39.20" data-v5-sku="Standard_D2ds_v5" data-v6-sku="Standard_D2s_v6" data-prov-cur="156.80" data-sched-cur="156.80" data-has-cm="1" data-lm-cost="156.80" data-mtd-ext="156.80" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.8040" data-v6-ratio="0.7547" data-v5-ri-24x7="83.07" data-v6-ri-24x7="79.28"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dc-legacy-02" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/rg-identity-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dc-legacy-02"><span class="cell-main">vm-dc-legacy-02</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · rg-identity-prd-uks-001 · ukwest</span></td><td class="wrap" data-sort="Standard_DS2"><span class="cell-main">Standard_DS2 <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">2 vCPU · Windows · £0.2148/hr · 720h</span></td><td class="num c-today" data-sort="156.80" data-col="cur">£156.80</td><td class="num warn c-stay" data-sort="196.00" data-col="feb">£196.00</td><td class="num bad" data-sort="39.20" data-col="delta">+£39.20 (+25%)</td><td class="wrap" data-sort="Standard_D2ds_v5" title="az vm resize -g rg-identity-prd-uks-001 -n vm-dc-legacy-02 --size Standard_D2ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D2ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="126.07" data-col="v5"><span class="cell-main">£126.07</span><span class="cell-sub" data-col="migsub">vs Today: -£30.73</span></td><td class="num ok" data-sort="69.93" data-col="v5save">Saves £69.93 (-35.7%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +25% on Standard_DS2 from Feb 2027 · Migrating to Standard_D2ds_v5: -19.6% vs today (new SKU is cheaper), saves 35.7% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_DS2" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="38.05" data-v5-sku="Standard_D2ds_v5" data-v6-sku="Standard_D2s_v6" data-prov-cur="152.20" data-sched-cur="152.20" data-has-cm="1" data-lm-cost="152.20" data-mtd-ext="152.21" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.8043" data-v6-ratio="0.7549" data-v5-ri-24x7="80.74" data-v6-ri-24x7="76.94"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dc-legacy-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/rg-identity-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dc-legacy-01"><span class="cell-main">vm-dc-legacy-01</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · rg-identity-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_DS2"><span class="cell-main">Standard_DS2 <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">2 vCPU · Windows · £0.2085/hr · 720h</span></td><td class="num c-today" data-sort="152.20" data-col="cur">£152.20</td><td class="num warn c-stay" data-sort="190.25" data-col="feb">£190.25</td><td class="num bad" data-sort="38.05" data-col="delta">+£38.05 (+25%)</td><td class="wrap" data-sort="Standard_D2ds_v5" title="az vm resize -g rg-identity-prd-uks-001 -n vm-dc-legacy-01 --size Standard_D2ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D2ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="122.42" data-col="v5"><span class="cell-main">£122.42</span><span class="cell-sub" data-col="migsub">vs Today: -£29.78</span></td><td class="num ok" data-sort="67.83" data-col="v5save">Saves £67.83 (-35.6%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +25% on Standard_DS2 from Feb 2027 · Migrating to Standard_D2ds_v5: -19.6% vs today (new SKU is cheaper), saves 35.6% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" data-mg="Data &amp; Analytics Platform" data-sku="Standard_F4s" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="32.19" data-v5-sku="Standard_D4lds_v5" data-v6-sku="Standard_F4als_v6" data-prov-cur="128.77" data-sched-cur="128.77" data-has-cm="1" data-lm-cost="128.77" data-mtd-ext="128.77" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.9802" data-v6-ratio="0.8571" data-v5-ri-24x7="53.00" data-v6-ri-24x7="46.36"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-parser-f4s-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2/resourceGroups/rg-ingest-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-parser-f4s-01"><span class="cell-main">vm-parser-f4s-01</span><span class="cell-sub">CONTOSO-DATA-PLATFORM-PROD-002 · rg-ingest-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_F4s"><span class="cell-main">Standard_F4s <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Linux · £0.1764/hr · 720h</span></td><td class="num c-today" data-sort="128.77" data-col="cur">£128.77</td><td class="num warn c-stay" data-sort="160.96" data-col="feb">£160.96</td><td class="num bad" data-sort="32.19" data-col="delta">+£32.19 (+25%)</td><td class="wrap" data-sort="Standard_D4lds_v5" title="az vm resize -g rg-ingest-prd-uks-001 -n vm-parser-f4s-01 --size Standard_D4lds_v5 (v5 keeps SCSI; v6 requires Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D4lds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="126.22" data-col="v5"><span class="cell-main">£126.22</span><span class="cell-sub" data-col="migsub">vs Today: -£2.55</span></td><td class="num ok" data-sort="34.74" data-col="v5save">Saves £34.74 (-21.6%)</td><td class="wrap" title="Quota OK (234 free / 250 standardDldsv5Family) | Not migrating: +25% on Standard_F4s from Feb 2027 · Migrating to Standard_D4lds_v5: -2.0% vs today (new SKU is cheaper), saves 21.6% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3" data-mg="Shared Platform Services" data-sku="Standard_B4ms" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="25.30" data-v5-sku="Standard_B4s_v2" data-v6-sku="Standard_D4s_v6" data-prov-cur="101.18" data-sched-cur="101.18" data-has-cm="1" data-lm-cost="101.18" data-mtd-ext="101.18" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="1.0245" data-v6-ratio="1.2929" data-v5-ri-24x7="43.51" data-v6-ri-24x7="54.97"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-jump-b4ms-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/resourceGroups/rg-bastion-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-jump-b4ms-01"><span class="cell-main">vm-jump-b4ms-01</span><span class="cell-sub">CONTOSO-SHARED-SERVICES-PROD-001 · rg-bastion-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_B4ms"><span class="cell-main">Standard_B4ms <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Windows AHB · £0.1386/hr · 720h</span></td><td class="num c-today" data-sort="101.18" data-col="cur">£101.18</td><td class="num warn c-stay" data-sort="126.48" data-col="feb">£126.48</td><td class="num bad" data-sort="25.30" data-col="delta">+£25.30 (+25%)</td><td class="wrap" data-sort="Standard_B4s_v2" title="az vm resize -g rg-bastion-prd-uks-001 -n vm-jump-b4ms-01 --size Standard_B4s_v2 (or Standard_D4lds_v5 if VM uses a local temp disk) (Bsv2/Basv2 keep SCSI but omit local temp disk (use Dldsv5 for in-place temp-disk resize; Bsv2/Basv2 not in sovereign clouds); v6 requires Gen2 + NVMe)"><span class="cell-main" data-col="tgtsku">Standard_B4s_v2</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="103.66" data-col="v5"><span class="cell-main">£103.66</span><span class="cell-sub" data-col="migsub">vs Today: +£2.48</span></td><td class="num ok" data-sort="22.82" data-col="v5save">Saves £22.82 (-18.0%)</td><td class="wrap" title="Quota OK (92 free / 100 standardBSv2Family) | Not migrating: +25% on Standard_B4ms from Feb 2027 · Migrating to Standard_B4s_v2: +2.5% vs today (new SKU rate/size uplift), saves 18.0% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3" data-mg="Shared Platform Services" data-sku="Standard_D4s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="20.35" data-v5-sku="Standard_D4ds_v5" data-v6-sku="Standard_D4s_v6" data-prov-cur="119.72" data-sched-cur="119.72" data-has-cm="1" data-lm-cost="119.72" data-mtd-ext="119.72" data-billed="1" data-sh-pct="17.00" data-reg-pct="17.00" data-v5-ratio="1.3488" data-v6-ratio="1.2268" data-v5-ri-24x7="67.82" data-v6-ri-24x7="61.69"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dublin-relay-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/resourceGroups/rg-eu-relay-prd-neu-001/providers/Microsoft.Compute/virtualMachines/vm-dublin-relay-01"><span class="cell-main">vm-dublin-relay-01</span><span class="cell-sub">CONTOSO-SHARED-SERVICES-PROD-001 · rg-eu-relay-prd-neu-001 · northeurope</span></td><td class="wrap" data-sort="Standard_D4s_v3"><span class="cell-main">Standard_D4s_v3 <span class="badge gen-v3">v3</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Linux · £0.1640/hr · 720h</span></td><td class="num c-today" data-sort="119.72" data-col="cur">£119.72</td><td class="num warn c-stay" data-sort="140.07" data-col="feb">£140.07</td><td class="num bad" data-sort="20.35" data-col="delta">+£20.35 (+17%)</td><td class="wrap" data-sort="Standard_D4ds_v5" title="az vm resize -g rg-eu-relay-prd-neu-001 -n vm-dublin-relay-01 --size Standard_D4ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D4ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="161.48" data-col="v5"><span class="cell-main">£161.48</span><span class="cell-sub" data-col="migsub">vs Today: +£41.76</span></td><td class="num bad" data-sort="-21.41" data-col="v5save">+£21.41 (+15.3%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +17% on Standard_D4s_v3 from Feb 2027 · Migrating to Standard_D4ds_v5: +34.9% vs today (new SKU rate/size uplift), +15.3% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3" data-mg="Shared Platform Services" data-sku="Standard_B2s" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="6.33" data-v5-sku="Standard_B2ls_v2" data-v6-sku="Standard_D2ls_v6" data-prov-cur="25.33" data-sched-cur="25.33" data-has-cm="1" data-lm-cost="25.33" data-mtd-ext="25.33" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="1.0231" data-v6-ratio="2.1787" data-v5-ri-24x7="10.88" data-v6-ri-24x7="23.21"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-jump-b2s-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/resourceGroups/rg-bastion-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-jump-b2s-01"><span class="cell-main">vm-jump-b2s-01</span><span class="cell-sub">CONTOSO-SHARED-SERVICES-PROD-001 · rg-bastion-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_B2s"><span class="cell-main">Standard_B2s <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">2 vCPU · Linux · £0.0347/hr · 720h</span></td><td class="num c-today" data-sort="25.33" data-col="cur">£25.33</td><td class="num warn c-stay" data-sort="31.66" data-col="feb">£31.66</td><td class="num bad" data-sort="6.33" data-col="delta">+£6.33 (+25%)</td><td class="wrap" data-sort="Standard_B2ls_v2" title="az vm resize -g rg-bastion-prd-uks-001 -n vm-jump-b2s-01 --size Standard_B2ls_v2 (or Standard_D2lds_v5 if VM uses a local temp disk) (Bsv2/Basv2 keep SCSI but omit local temp disk (use Dldsv5 for in-place temp-disk resize; Bsv2/Basv2 not in sovereign clouds); v6 requires Gen2 + NVMe)"><span class="cell-main" data-col="tgtsku">Standard_B2ls_v2</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="25.91" data-col="v5"><span class="cell-main">£25.91</span><span class="cell-sub" data-col="migsub">vs Today: +£0.58</span></td><td class="num ok" data-sort="5.75" data-col="v5save">Saves £5.75 (-18.2%)</td><td class="wrap" title="Quota OK (92 free / 100 standardBSv2Family) | Not migrating: +25% on Standard_B2s from Feb 2027 · Migrating to Standard_B2ls_v2: +2.3% vs today (new SKU rate/size uplift), saves 18.2% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_D8s_v3" data-gen="v3" data-wave="Wave 2: Managed Pool Replace (AKS/PaaS)" data-inst="6" data-idle="0" data-live-delta="0.00" data-v5-sku="Standard_D8s_v5" data-v6-sku="Standard_D8s_v6" data-prov-cur="1496.21" data-sched-cur="1496.21" data-has-cm="1" data-lm-cost="1496.21" data-mtd-ext="1496.21" data-billed="1" data-sh-pct="0.00" data-reg-pct="0.00" data-v5-ratio="1.0000" data-v6-ratio="1.0492" data-v5-ri-24x7="628.53" data-v6-ri-24x7="659.19"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="aks-systempool-vmss" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/MC_rg-aks-prd-uks-001_aks-core-prd_uksouth/providers/Microsoft.Compute/virtualMachineScaleSets/aks-systempool-vmss"><span class="cell-main">aks-systempool-vmss (×6)</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · MC_rg-aks-prd-uks-001_aks-core-prd_uksouth · uksouth</span></td><td class="wrap" data-sort="Standard_D8s_v3"><span class="cell-main">Standard_D8s_v3 <span class="badge gen-v3">v3</span> <span class="badge ok">Run</span></span><span class="cell-sub">48 vCPU · Linux · £0.3416/hr · 4320h</span></td><td class="num c-today" data-sort="1496.21" data-col="cur">£1,496.21</td><td class="num warn c-stay" data-sort="1496.21" data-col="feb">£1,496.21</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td class="wrap" data-sort="Standard_D8s_v5" title="az aks nodepool add --cluster-name &lt;cluster&gt; -g MC_rg-aks-prd-uks-001_aks-core-prd_uksouth -n v5pool --node-vm-size Standard_D8s_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D8s_v5</span><span class="cell-sub">Wave 2 · AKS Node Pool (systempool)</span></td><td class="num ok c-mig" data-sort="1496.21" data-col="v5"><span class="cell-main">£1,496.21</span><span class="cell-sub" data-col="migsub"></span></td><td class="num dim" data-sort="0.00" data-col="v5save">No change (£0)</td><td class="wrap" title="Quota OK (302 free / 350 standardDSv5Family) | Not migrating: 0% list-price hike on Standard_D8s_v3 in Feb 2027 · Migrating to Standard_D8s_v5: 0.0% vs today (same compute rate), 0.0% vs Feb 2027 PAYG (unlocks 3Y RI/SP)"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" data-mg="Data &amp; Analytics Platform" data-sku="Standard_E16s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="0.00" data-v5-sku="Standard_E16ds_v5" data-v6-sku="Standard_E16s_v6" data-prov-cur="690.87" data-sched-cur="690.87" data-has-cm="1" data-lm-cost="690.87" data-mtd-ext="690.87" data-billed="1" data-sh-pct="0.00" data-reg-pct="0.00" data-v5-ratio="1.1064" data-v6-ratio="1.0483" data-v5-ri-24x7="321.05" data-v6-ri-24x7="304.19"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-memcache-02" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2/resourceGroups/rg-cache-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-memcache-02"><span class="cell-main">vm-memcache-02</span><span class="cell-sub">CONTOSO-DATA-PLATFORM-PROD-002 · rg-cache-prd-uks-001 · ukwest</span></td><td class="wrap" data-sort="Standard_E16s_v3"><span class="cell-main">Standard_E16s_v3 <span class="badge gen-v3">v3</span> <span class="badge ok">Run</span></span><span class="cell-sub">16 vCPU · Linux · £0.9464/hr · 720h</span></td><td class="num c-today" data-sort="690.87" data-col="cur">£690.87</td><td class="num warn c-stay" data-sort="690.87" data-col="feb">£690.87</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td class="wrap" data-sort="Standard_E16ds_v5" title="az vm resize -g rg-cache-prd-uks-001 -n vm-memcache-02 --size Standard_E16ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_E16ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="764.38" data-col="v5"><span class="cell-main">£764.38</span><span class="cell-sub" data-col="migsub">vs Today: +£73.51</span></td><td class="num bad" data-sort="-73.51" data-col="v5save">+£73.51 (+10.6%)</td><td class="wrap" title="Quota OK (168 free / 200 standardEDSv5Family) | Not migrating: 0% list-price hike on Standard_E16s_v3 in Feb 2027 · Migrating to Standard_E16ds_v5: +10.6% vs today (new SKU rate/size uplift), +10.6% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" data-mg="Data &amp; Analytics Platform" data-sku="Standard_E16s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="0.00" data-v5-sku="Standard_E16ds_v5" data-v6-sku="Standard_E16s_v6" data-prov-cur="670.72" data-sched-cur="670.72" data-has-cm="1" data-lm-cost="670.72" data-mtd-ext="670.72" data-billed="1" data-sh-pct="0.00" data-reg-pct="0.00" data-v5-ratio="1.1064" data-v6-ratio="1.0483" data-v5-ri-24x7="311.71" data-v6-ri-24x7="295.29"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-memcache-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2/resourceGroups/rg-cache-prd-uks-001/providers/Microsoft.Compute/virtualMachines/vm-memcache-01"><span class="cell-main">vm-memcache-01</span><span class="cell-sub">CONTOSO-DATA-PLATFORM-PROD-002 · rg-cache-prd-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_E16s_v3"><span class="cell-main">Standard_E16s_v3 <span class="badge gen-v3">v3</span> <span class="badge ok">Run</span></span><span class="cell-sub">16 vCPU · Linux · £0.9188/hr · 720h</span></td><td class="num c-today" data-sort="670.72" data-col="cur">£670.72</td><td class="num warn c-stay" data-sort="670.72" data-col="feb">£670.72</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td class="wrap" data-sort="Standard_E16ds_v5" title="az vm resize -g rg-cache-prd-uks-001 -n vm-memcache-01 --size Standard_E16ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_E16ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="742.11" data-col="v5"><span class="cell-main">£742.11</span><span class="cell-sub" data-col="migsub">vs Today: +£71.39</span></td><td class="num bad" data-sort="-71.39" data-col="v5save">+£71.39 (+10.6%)</td><td class="wrap" title="Quota OK (168 free / 200 standardEDSv5Family) | Not migrating: 0% list-price hike on Standard_E16s_v3 in Feb 2027 · Migrating to Standard_E16ds_v5: +10.6% vs today (new SKU rate/size uplift), +10.6% vs not migrating in Feb 2027"><span class="badge ok">RI Covered</span></td></tr>
+<tr class="vm-row" data-tenant="11111111-1111-4111-8111-111111111111" data-sub="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" data-mg="Production Landing Zones" data-sku="Standard_D8s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="0.00" data-v5-sku="Standard_D8ds_v5" data-v6-sku="Standard_D8s_v6" data-prov-cur="460.63" data-sched-cur="0.00" data-has-cm="1" data-lm-cost="0.00" data-mtd-ext="0.00" data-billed="0" data-sh-pct="0.00" data-reg-pct="0.00" data-v5-ratio="1.0946" data-v6-ratio="1.0277" data-v5-ri-24x7="332.37" data-v6-ri-24x7="317.11"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dr-standby-01" title="/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/resourceGroups/rg-dr-cold-ukw-001/providers/Microsoft.Compute/virtualMachines/vm-dr-standby-01"><span class="cell-main">vm-dr-standby-01</span><span class="cell-sub">CONTOSO-CORE-INFRA-PROD-001 · rg-dr-cold-ukw-001 · ukwest</span></td><td class="wrap" data-sort="Standard_D8s_v3"><span class="cell-main">Standard_D8s_v3 <span class="badge gen-v3">v3</span> <span class="badge dim">Off</span></span><span class="cell-sub">8 vCPU · Windows · £0.6310/hr</span></td><td class="num c-today" data-sort="0.00" data-col="cur">£0.00</td><td class="num warn c-stay" data-sort="0.00" data-col="feb">£0.00</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td class="wrap" data-sort="Standard_D8ds_v5" title="az vm resize -g rg-dr-cold-ukw-001 -n vm-dr-standby-01 --size Standard_D8ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D8ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="0.00" data-col="v5"><span class="cell-main">£0.00</span><span class="cell-sub" data-col="migsub"></span></td><td class="num dim" data-sort="0.00" data-col="v5save">No change (£0)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: 0% list-price hike on Standard_D8s_v3 in Feb 2027 · Migrating to Standard_D8ds_v5: +9.5% vs today (new SKU rate/size uplift), +9.5% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+</tbody></table></div></div>
+<div class="block"><h3>Lifecycle assessment</h3>
+<p>Windows and SQL versions are inferred from image and SQL VM registration metadata, not verified in the guest. Unknown does not mean absent or supported. ESU dates describe published programs, not coverage or eligibility. SKU price increases are estimates from the existing model; confirm notices in Azure Service Health. Each known support end counts as a finding, even when years away. Lifecycle dates include all announced future deadlines and past deadlines.</p>
+<p>Assessed 2026-11-27; lifecycle catalogue checked 2026-11-27. Retirement rules may differ by cloud; verify the linked Microsoft guidance.</p></div>
+<div class="block"><div class="bar">
+<h3>VM SKU lifecycle (17)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-sku-0">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-sku-0"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Region</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Stage</button></th>
+<th><button type="button">Retirement</button></th>
+<th><button type="button">Estimated price increase</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dc-legacy-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dc-legacy-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_DS2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-jump-b2s-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B2s</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-jump-b4ms-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B4ms</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-parser-f4s-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-ingest-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_F4s</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-erp-app-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-erp-app-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-sql-legacy-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-sql-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS13_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vmss-etl-workers</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-etl-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_F8s_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-cmg-proxy-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-cmg-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_A4_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">aks-systempool-vmss</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">MC_rg-aks-prd-uks-001_aks-core-prd_uksouth</td><td class="wrap">uksouth</td><td class="wrap">Standard_D8s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-memcache-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_E16s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-memcache-02</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_E16s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dublin-relay-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-eu-relay-prd-neu-001</td><td class="wrap">northeurope</td><td class="wrap">Standard_D4s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">17% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dr-standby-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-dr-cold-ukw-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_D8s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-modern-v5-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4s_v5</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">0% (model estimate)</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-modern-v6-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4s_v6</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">0% (model estimate)</td><td class="wrap">Unknown</td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>Windows OS lifecycle (9)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-os-0">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-os-0"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">OS from image</button></th>
+<th><button type="button">Status</button></th>
+<th><button type="button">Support end</button></th>
+<th><button type="button">ESU start</button></th>
+<th><button type="button">ESU end</button></th>
+<th><button type="button">Evidence</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dc-legacy-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dc-legacy-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-jump-b4ms-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">Windows Server 2016</td><td class="wrap">Supported; end announced</td><td class="wrap">2027-01-12</td><td class="wrap">2027-01-12</td><td class="wrap">2030-01-08</td><td class="wrap">Image: microsoftsqlserver/SQL2016-WS2016/Enterprise</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2016">https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2016</a></td></tr>
+<tr><td class="wrap">vm-erp-app-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-erp-app-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-sql-legacy-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-sql-prd-uks-001</td><td class="wrap">Windows Server 2012 R2</td><td class="wrap">Support and listed ESU period ended</td><td class="wrap">2023-10-10</td><td class="wrap">2023-10-10</td><td class="wrap">2026-10-13</td><td class="wrap">Image: microsoftsqlserver/SQL2016-WS2012R2/Enterprise</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2012-r2">https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2012-r2</a></td></tr>
+<tr><td class="wrap">vm-cmg-proxy-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-cmg-prd-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dr-standby-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-dr-cold-ukw-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-modern-v5-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">Windows Server 2022</td><td class="wrap">Supported; end announced</td><td class="wrap">2031-10-14</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image: microsoftwindowsserver/WindowsServer/2022-datacenter</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2022">https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2022</a></td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>SQL Server lifecycle (17)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-sql-0">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-sql-0"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Registration</button></th>
+<th><button type="button">SQL from offer</button></th>
+<th><button type="button">Status</button></th>
+<th><button type="button">Support end</button></th>
+<th><button type="button">ESU start</button></th>
+<th><button type="button">ESU end</button></th>
+<th><button type="button">Evidence</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dc-legacy-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dc-legacy-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-jump-b2s-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-jump-b4ms-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">Registered</td><td class="wrap">SQL Server 2016</td><td class="wrap">Support ended; ESU period</td><td class="wrap">2026-07-14</td><td class="wrap">2026-07-14</td><td class="wrap">2029-07-17</td><td class="wrap">SQL VM image offer: SQL2016-WS2016</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2016">https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2016</a></td></tr>
+<tr><td class="wrap">vm-parser-f4s-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-ingest-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-erp-app-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-erp-app-02</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-sql-legacy-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-sql-prd-uks-001</td><td class="wrap">Registered</td><td class="wrap">SQL Server 2016</td><td class="wrap">Support ended; ESU period</td><td class="wrap">2026-07-14</td><td class="wrap">2026-07-14</td><td class="wrap">2029-07-17</td><td class="wrap">SQL VM image offer: SQL2016-WS2012R2</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2016">https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2016</a></td></tr>
+<tr><td class="wrap">vmss-etl-workers</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-etl-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-cmg-proxy-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-cmg-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">aks-systempool-vmss</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">MC_rg-aks-prd-uks-001_aks-core-prd_uksouth</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-memcache-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-memcache-02</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dublin-relay-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-eu-relay-prd-neu-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dr-standby-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-dr-cold-ukw-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-modern-v5-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-modern-v6-01</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>Overlap: two or more findings (2)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-overlap-0">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-overlap-0"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Findings</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Windows</button></th>
+<th><button type="button">SQL</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-jump-b4ms-01</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">3/3</td><td class="wrap">Standard_B4ms: 15/11/2028; hike 25%</td><td class="wrap">Windows Server 2016: 2027-01-12</td><td class="wrap">SQL Server 2016: 2026-07-14</td></tr>
+<tr><td class="wrap">vm-sql-legacy-01</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-sql-prd-uks-001</td><td class="wrap">3/3</td><td class="wrap">Standard_DS13_v2: 01/05/2028; hike 25%</td><td class="wrap">Windows Server 2012 R2: 2023-10-10</td><td class="wrap">SQL Server 2016: 2026-07-14</td></tr>
+</tbody></table></div></div>
+<div class="block" id="all-vms-0-section"><h3>All VM and scale set inventory (17)</h3>
+<p class="meta">Filters combine: a resource must match every selection. Versions are inferred from Azure metadata; Unknown does not mean healthy or that SQL is absent. SKU generations marked inferred are estimates. Scale sets represent models, not individual guests.</p>
+<div class="bar"><div class="controls">
+<label class="ctrl">SKU generation <select data-field-filter="all-vms-0" data-field="generation"><option value="">All</option><option value="v1">v1</option><option value="v2">v2</option><option value="v3">v3</option><option value="v5">v5</option><option value="v6">v6</option></select></label>
+<label class="ctrl">Windows version <select data-field-filter="all-vms-0" data-field="windows"><option value="">All</option><option value="Unknown">Unknown</option><option value="Windows Server 2012 R2">Windows Server 2012 R2</option><option value="Windows Server 2016">Windows Server 2016</option><option value="Windows Server 2022">Windows Server 2022</option></select></label>
+<label class="ctrl">SQL version <select data-field-filter="all-vms-0" data-field="sql"><option value="">All</option><option value="SQL Server 2016">SQL Server 2016</option><option value="Unknown">Unknown</option></select></label>
+<input type="search" placeholder="Filter resources" aria-label="Search all VM inventory" data-filter="all-vms-0">
+<span class="meta" data-count-for="all-vms-0">17 items</span>
+</div></div><div class="scroll">
+<table class="sortable" id="all-vms-0"><thead><tr>
+<th><button type="button">VM or scale set</button></th>
+<th><button type="button">Type</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Region</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Generation</button></th>
+<th><button type="button">SKU stage</button></th>
+<th><button type="button">SKU retirement</button></th>
+<th><button type="button">Estimated price increase</button></th>
+<th><button type="button">OS type</button></th>
+<th><button type="button">Windows version</button></th>
+<th><button type="button">Windows support end</button></th>
+<th><button type="button">SQL registration</button></th>
+<th><button type="button">SQL version</button></th>
+<th><button type="button">SQL support end</button></th>
+<th><button type="button">Findings</button></th>
+</tr></thead><tbody>
+<tr data-generation="v1" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dc-legacy-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS2</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v1" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dc-legacy-02</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-identity-prd-uks-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_DS2</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v1" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-jump-b2s-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B2s</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v1" data-windows="Windows Server 2016" data-sql="SQL Server 2016"><td class="wrap">vm-jump-b4ms-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-bastion-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B4ms</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Windows Server 2016</td><td class="wrap">2027-01-12</td><td class="wrap">Registered</td><td class="wrap">SQL Server 2016</td><td class="wrap">2026-07-14</td><td class="wrap">3/3</td></tr>
+<tr data-generation="v1" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-parser-f4s-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-ingest-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_F4s</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v2" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-erp-app-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v2" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-erp-app-02</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-app-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v2" data-windows="Windows Server 2012 R2" data-sql="SQL Server 2016"><td class="wrap">vm-sql-legacy-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-sql-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS13_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Windows Server 2012 R2</td><td class="wrap">2023-10-10</td><td class="wrap">Registered</td><td class="wrap">SQL Server 2016</td><td class="wrap">2026-07-14</td><td class="wrap">3/3</td></tr>
+<tr data-generation="v2" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vmss-etl-workers</td><td class="wrap">Scale set</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-etl-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_F8s_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v2" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-cmg-proxy-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-cmg-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_A4_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">aks-systempool-vmss</td><td class="wrap">Scale set</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">MC_rg-aks-prd-uks-001_aks-core-prd_uksouth</td><td class="wrap">uksouth</td><td class="wrap">Standard_D8s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-memcache-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_E16s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-memcache-02</td><td class="wrap">VM</td><td class="wrap">CONTOSO-DATA-PLATFORM-PROD-002</td><td class="wrap">rg-cache-prd-uks-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_E16s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dublin-relay-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-SHARED-SERVICES-PROD-001</td><td class="wrap">rg-eu-relay-prd-neu-001</td><td class="wrap">northeurope</td><td class="wrap">Standard_D4s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">17% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dr-standby-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-dr-cold-ukw-001</td><td class="wrap">ukwest</td><td class="wrap">Standard_D8s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v5" data-windows="Windows Server 2022" data-sql="Unknown"><td class="wrap">vm-modern-v5-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4s_v5</td><td class="wrap">v5 (inferred)</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">0% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Windows Server 2022</td><td class="wrap">2031-10-14</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v6" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-modern-v6-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-CORE-INFRA-PROD-001</td><td class="wrap">rg-modern-prd-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D4s_v6</td><td class="wrap">v6 (inferred)</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">0% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">0/3</td></tr>
+</tbody></table></div></div>
+</section>
+<section class="panel tenant">
+<div class="bar">
+<div>
+<h2>Contoso Development (Demo)</h2>
+<div class="meta">
+<code>22222222-2222-4222-8222-222222222222</code>
+ &middot; dev.contoso.example
+ &middot; 1 subscription visible
+ &middot; 4 resources scanned
+ &middot; 4 legacy deployments
+ &middot; <a href="#all-vms-1-section">All VM inventory</a>
+</div></div>
+<div class="tabs">
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="subs" aria-selected="true">By Subscription (1)</button>
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="skus" aria-selected="false">By SKU (4)</button>
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="waves" aria-selected="false">By Wave (1)</button>
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="mgs" aria-selected="false">By Management Group (1)</button>
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="vms" aria-selected="false">VM Inventory (4)</button>
+<button type="button" class="tab-btn" data-tab-group="t-1" data-tab-target="all" aria-selected="false">Show All</button>
+</div>
+</div>
+<div class="block tab-pane" data-tab-group="t-1" data-pane="subs">
+<div class="bar">
+<h3>By Subscription (1 subscriptions)</h3>
+<input type="search" placeholder="Filter subscriptions…" data-filter="subs-1">
+</div>
+<div class="scroll">
+<table class="sortable" id="subs-1">
+<thead>
+<tr class="group-head">
+<th colspan="3">Subscription &amp; Instances</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="2" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th><button type="button">Subscription</button></th>
+<th class="num"><button type="button">Instances (v1 / v2 / v3)</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="sub-summary-row" data-sub-key="22222222-2222-4222-8222-222222222222|bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"><td class="wrap" data-sort="CONTOSO-WORKLOAD-SANDBOX-DEV-001" title="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"><span class="cell-main">CONTOSO-WORKLOAD-SANDBOX-DEV-001</span><span class="cell-sub">Non-Production Sandboxes</span></td><td class="num" data-sort="4">4 (1 / 1 / 2)</td><td class="num" data-sort="12">12</td><td class="num c-today" data-sort="218.29" data-col="cur">£218.29</td><td class="num warn c-stay" data-sort="249.41" data-col="feb">£249.41</td><td class="num bad" data-sort="31.12" data-col="delta">+£31.12 (+14.3%)</td><td class="num ok c-mig" data-sort="238.58" data-col="v5">£238.58</td><td class="num ok" data-sort="10.83" data-col="v5save">Saves £10.83 (-4.3%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-1" data-pane="skus" hidden>
+<div class="bar">
+<h3>By Legacy SKU (4 SKUs — tick/untick to toggle migration)</h3>
+<input type="search" placeholder="Filter SKUs…" data-filter="skus-1">
+</div>
+<div class="scroll">
+<table class="sortable" id="skus-1">
+<thead>
+<tr class="group-head">
+<th colspan="4">Legacy SKU &amp; Footprint</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th>Mig</th>
+<th><button type="button">Legacy SKU</button></th>
+<th class="num"><button type="button">Inst (Act/Off)</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th><button type="button">Target Modern SKU</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="sku-summary-row" data-sku-key="22222222-2222-4222-8222-222222222222|Standard_DS3_v2" data-gen="v2"><td><input type="checkbox" class="sku-mig-check" data-tenant="22222222-2222-4222-8222-222222222222" data-sku="Standard_DS3_v2" checked title="Toggle migration for Standard_DS3_v2"></td><td class="wrap" data-sort="Standard_DS3_v2"><span class="cell-main">Standard_DS3_v2 <span class="badge gen-v2">v2</span></span><span class="cell-sub">Dsv2 · Retires 01/05/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="62.02" data-col="cur">£62.02</td><td class="num warn c-stay" data-sort="77.53" data-col="feb">£77.53</td><td class="num bad" data-sort="15.51" data-col="delta">+£15.51 (+25.0%)</td><td data-sort="Standard_D4ds_v5"><span class="cell-main">Standard_D4ds_v5</span><span class="cell-sub">v6: Standard_D4s_v6</span></td><td class="num ok c-mig" data-sort="47.28" data-col="v5"><span class="cell-main">£47.28</span><span class="cell-sub" data-col="migsub">vs Today: -£14.74</span></td><td class="num ok" data-sort="30.25" data-col="v5save">Saves £30.25 (-39.0%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="22222222-2222-4222-8222-222222222222|Standard_D4s_v3" data-gen="v3"><td><input type="checkbox" class="sku-mig-check" data-tenant="22222222-2222-4222-8222-222222222222" data-sku="Standard_D4s_v3" checked title="Toggle migration for Standard_D4s_v3"></td><td class="wrap" data-sort="Standard_D4s_v3"><span class="cell-main">Standard_D4s_v3 <span class="badge gen-v3">v3</span></span><span class="cell-sub">Dsv3 · Retires 15/11/2029 · westeurope</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="4">4</td><td class="num c-today" data-sort="127.17" data-col="cur">£127.17</td><td class="num warn c-stay" data-sort="138.62" data-col="feb">£138.62</td><td class="num bad" data-sort="11.45" data-col="delta">+£11.45 (+9%)</td><td data-sort="Standard_D4ds_v5"><span class="cell-main">Standard_D4ds_v5</span><span class="cell-sub">v6: Standard_D4s_v6</span></td><td class="num ok c-mig" data-sort="159.88" data-col="v5"><span class="cell-main">£159.88</span><span class="cell-sub" data-col="migsub">vs Today: +£32.71</span></td><td class="num bad" data-sort="-21.26" data-col="v5save">+£21.26 (+15.3%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="22222222-2222-4222-8222-222222222222|Standard_B2ms" data-gen="v1"><td><input type="checkbox" class="sku-mig-check" data-tenant="22222222-2222-4222-8222-222222222222" data-sku="Standard_B2ms" checked title="Toggle migration for Standard_B2ms"></td><td class="wrap" data-sort="Standard_B2ms"><span class="cell-main">Standard_B2ms <span class="badge gen-v1">v1</span></span><span class="cell-sub">Bv1 · Retires 15/11/2028 · uksouth</span></td><td class="num" data-sort="1">1 (1/0)</td><td class="num" data-sort="2">2</td><td class="num c-today" data-sort="16.63" data-col="cur">£16.63</td><td class="num warn c-stay" data-sort="20.79" data-col="feb">£20.79</td><td class="num bad" data-sort="4.16" data-col="delta">+£4.16 (+25.0%)</td><td data-sort="Standard_B2s_v2"><span class="cell-main">Standard_B2s_v2</span><span class="cell-sub">v6: Standard_D2s_v6</span></td><td class="num ok c-mig" data-sort="17.04" data-col="v5"><span class="cell-main">£17.04</span><span class="cell-sub" data-col="migsub">vs Today: +£0.41</span></td><td class="num ok" data-sort="3.75" data-col="v5save">Saves £3.75 (-18.0%)</td></tr>
+<tr class="sku-summary-row" data-sku-key="22222222-2222-4222-8222-222222222222|Standard_D2s_v3" data-gen="v3"><td><input type="checkbox" class="sku-mig-check" data-tenant="22222222-2222-4222-8222-222222222222" data-sku="Standard_D2s_v3" checked title="Toggle migration for Standard_D2s_v3"></td><td class="wrap" data-sort="Standard_D2s_v3"><span class="cell-main">Standard_D2s_v3 <span class="badge gen-v3">v3</span></span><span class="cell-sub">Dsv3 · Retires 15/11/2029 · uksouth</span></td><td class="num" data-sort="1">1 (0/1)</td><td class="num" data-sort="2">2</td><td class="num c-today" data-sort="12.47" data-col="cur">£12.47</td><td class="num warn c-stay" data-sort="12.47" data-col="feb">£12.47</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td data-sort="Standard_D2ds_v5"><span class="cell-main">Standard_D2ds_v5</span><span class="cell-sub">v6: Standard_D2s_v6</span></td><td class="num ok c-mig" data-sort="14.38" data-col="v5"><span class="cell-main">£14.38</span><span class="cell-sub" data-col="migsub">vs Today: +£1.91</span></td><td class="num bad" data-sort="-1.91" data-col="v5save">+£1.91 (+15.3%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-1" data-pane="waves" hidden>
+<div class="bar"><h3>By Migration Wave</h3></div>
+<div class="scroll">
+<table>
+<thead>
+<tr class="group-head">
+<th colspan="3">Migration Wave</th>
+<th class="num g-today">1. Today</th>
+<th class="num g-stay">2. Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th>Wave</th>
+<th class="num">Instances</th>
+<th class="num">vCPUs</th>
+<th class="num">Spend Today / mo</th>
+<th class="num">Unmigrated / mo</th>
+<th class="num">Migrated / mo</th>
+<th class="num">Saving vs Doing Nothing</th>
+<th class="num">Migrated + 3Y RI / mo</th>
+</tr></thead><tbody>
+<tr class="wave-summary-row" data-wave-key="22222222-2222-4222-8222-222222222222|Wave 1: Drop-in v5 Resize (SCSI)"><td class="wrap">Wave 1: Drop-in v5 Resize (SCSI)</td><td class="num">4</td><td class="num">12</td><td class="num c-today" data-col="cur">£218.29</td><td class="num warn c-stay" data-col="feb">£249.41</td><td class="num ok c-mig" data-col="v5">£238.58</td><td class="num ok" data-col="v5save">Saves £10.83 (-4.3%)</td><td class="num ok" data-col="v5ri">£145.86</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-1" data-pane="mgs" hidden>
+<div class="bar">
+<h3>By Management Group (1 groups)</h3>
+<input type="search" placeholder="Filter management groups…" data-filter="mgs-1">
+</div>
+<div class="scroll">
+<table class="sortable" id="mgs-1">
+<thead>
+<tr class="group-head">
+<th colspan="4">Management Group &amp; Footprint</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="2" class="num g-mig">3. Feb 2027: Migration Plan</th>
+</tr>
+<tr>
+<th><button type="button">Management Group</button></th>
+<th class="num"><button type="button">Subscriptions</button></th>
+<th class="num"><button type="button">Instances</button></th>
+<th class="num"><button type="button">vCPUs</button></th>
+<th class="num"><button type="button">Spend Today / mo</button></th>
+<th class="num"><button type="button">Unmigrated / mo</button></th>
+<th class="num"><button type="button">Price Hike / mo</button></th>
+<th class="num"><button type="button">Migrated / mo</button></th>
+<th class="num"><button type="button">Saving vs Doing Nothing</button></th>
+</tr></thead><tbody>
+<tr class="mg-summary-row" data-mg-key="22222222-2222-4222-8222-222222222222|Non-Production Sandboxes"><td class="wrap" data-sort="Non-Production Sandboxes">Non-Production Sandboxes</td><td class="num" data-sort="1">1</td><td class="num" data-sort="4">4</td><td class="num" data-sort="12">12</td><td class="num c-today" data-sort="218.29" data-col="cur">£218.29</td><td class="num warn c-stay" data-sort="249.41" data-col="feb">£249.41</td><td class="num bad" data-sort="31.12" data-col="delta">+£31.12 (+14.3%)</td><td class="num ok c-mig" data-sort="238.58" data-col="v5">£238.58</td><td class="num ok" data-sort="10.83" data-col="v5save">Saves £10.83 (-4.3%)</td></tr>
+</tbody></table></div></div>
+<div class="block tab-pane" data-tab-group="t-1" data-pane="vms" hidden>
+<div class="bar">
+<h3>VM &amp; Scale Set Inventory (<span data-count-for="vms-1">4 items</span>)</h3>
+<div class="controls">
+<label class="chip"><input type="checkbox" data-hiked-filter="vms-1"> Hiked (&gt;£0) only</label>
+<label class="chip"><input type="checkbox" data-active-filter="vms-1"> Active only</label>
+<select data-gen-filter="vms-1"><option value="">All generations</option><option value="v1">v1 only</option><option value="v2">v2 only</option><option value="v3">v3 only</option></select>
+<input type="search" placeholder="Search VM, SKU, subscription, RG…" data-filter="vms-1">
+</div></div>
+<div class="scroll">
+<table class="sortable vm-tbl" id="vms-1">
+<thead>
+<tr class="group-head">
+<th colspan="3">Resource &amp; Legacy Config</th>
+<th class="num g-today">1. Today</th>
+<th colspan="2" class="num g-stay">2. Feb 2027: Do Nothing</th>
+<th colspan="3" class="num g-mig">3. Feb 2027: Migration Plan</th>
+<th>Alerts</th>
+</tr>
+<tr>
+<th>Mig</th>
+<th><button type="button">Resource</button></th>
+<th><button type="button">Legacy SKU &amp;amp; State</button></th>
+<th class="num"><button type="button">Spend Today</button></th>
+<th class="num"><button type="button">Unmigrated</button></th>
+<th class="num"><button type="button">Hike Penalty</button></th>
+<th><button type="button">Target Modern SKU</button></th>
+<th class="num"><button type="button">Migrated</button></th>
+<th class="num"><button type="button">Saving vs Do Nothing</button></th>
+<th><button type="button">Signals</button></th>
+</tr></thead><tbody>
+<tr class="vm-row" data-tenant="22222222-2222-4222-8222-222222222222" data-sub="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" data-mg="Non-Production Sandboxes" data-sku="Standard_DS3_v2" data-gen="v2" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="15.51" data-v5-sku="Standard_D4ds_v5" data-v6-sku="Standard_D4s_v6" data-prov-cur="188.63" data-sched-cur="94.32" data-has-cm="1" data-lm-cost="62.02" data-mtd-ext="62.02" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="0.7624" data-v6-ratio="0.6935" data-v5-ri-24x7="60.37" data-v6-ri-24x7="54.97"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dev-ds3v2-01" title="/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1/resourceGroups/rg-dev-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dev-ds3v2-01"><span class="cell-main">vm-dev-ds3v2-01</span><span class="cell-sub">CONTOSO-WORKLOAD-SANDBOX-DEV-001 · rg-dev-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_DS3_v2"><span class="cell-main">Standard_DS3_v2 <span class="badge gen-v2">v2</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Linux · £0.2584/hr · 240h · Enabled (19:00)</span></td><td class="num c-today" data-sort="62.02" data-col="cur">£62.02</td><td class="num warn c-stay" data-sort="77.53" data-col="feb">£77.53</td><td class="num bad" data-sort="15.51" data-col="delta">+£15.51 (+25%)</td><td class="wrap" data-sort="Standard_D4ds_v5" title="az vm resize -g rg-dev-uks-001 -n vm-dev-ds3v2-01 --size Standard_D4ds_v5 (Ddsv5/Edsv5 preserve SCSI + local temp disk for in-place resize (enable AccelNet first); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D4ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="47.28" data-col="v5"><span class="cell-main">£47.28</span><span class="cell-sub" data-col="migsub">vs Today: -£14.74</span></td><td class="num ok" data-sort="30.25" data-col="v5save">Saves £30.25 (-39.0%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +25% on Standard_DS3_v2 from Feb 2027 · Migrating to Standard_D4ds_v5: -23.8% vs today (new SKU is cheaper), saves 39.0% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="22222222-2222-4222-8222-222222222222" data-sub="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" data-mg="Non-Production Sandboxes" data-sku="Standard_D4s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="11.45" data-v5-sku="Standard_D4ds_v5" data-v6-sku="Standard_D4s_v6" data-prov-cur="127.17" data-sched-cur="45.29" data-has-cm="1" data-lm-cost="127.17" data-mtd-ext="127.16" data-billed="1" data-sh-pct="9.00" data-reg-pct="9.00" data-v5-ratio="1.2572" data-v6-ratio="1.1441" data-v5-ri-24x7="67.16" data-v6-ri-24x7="61.10"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dev-d4sv3-01" title="/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1/resourceGroups/rg-dev-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dev-d4sv3-01"><span class="cell-main">vm-dev-d4sv3-01</span><span class="cell-sub">CONTOSO-WORKLOAD-SANDBOX-DEV-001 · rg-dev-uks-001 · westeurope</span></td><td class="wrap" data-sort="Standard_D4s_v3"><span class="cell-main">Standard_D4s_v3 <span class="badge gen-v3">v3</span> <span class="badge ok">Run</span></span><span class="cell-sub">4 vCPU · Windows AHB · £0.1742/hr · 720h · Runbook: Autostartup+Autoshutdown</span></td><td class="num c-today" data-sort="127.17" data-col="cur">£127.17</td><td class="num warn c-stay" data-sort="138.62" data-col="feb">£138.62</td><td class="num bad" data-sort="11.45" data-col="delta">+£11.45 (+9%)</td><td class="wrap" data-sort="Standard_D4ds_v5" title="az vm resize -g rg-dev-uks-001 -n vm-dev-d4sv3-01 --size Standard_D4ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D4ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="159.88" data-col="v5"><span class="cell-main">£159.88</span><span class="cell-sub" data-col="migsub">vs Today: +£32.71</span></td><td class="num bad" data-sort="-21.26" data-col="v5save">+£21.26 (+15.3%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: +9% on Standard_D4s_v3 from Feb 2027 · Migrating to Standard_D4ds_v5: +25.7% vs today (new SKU rate/size uplift), +15.3% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="22222222-2222-4222-8222-222222222222" data-sub="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" data-mg="Non-Production Sandboxes" data-sku="Standard_B2ms" data-gen="v1" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="4.16" data-v5-sku="Standard_B2s_v2" data-v6-sku="Standard_D2s_v6" data-prov-cur="50.59" data-sched-cur="25.29" data-has-cm="1" data-lm-cost="16.63" data-mtd-ext="16.63" data-billed="1" data-sh-pct="25.00" data-reg-pct="0.00" data-v5-ratio="1.0245" data-v6-ratio="1.2929" data-v5-ri-24x7="21.75" data-v6-ri-24x7="27.45"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dev-b2ms-01" title="/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1/resourceGroups/rg-dev-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dev-b2ms-01"><span class="cell-main">vm-dev-b2ms-01</span><span class="cell-sub">CONTOSO-WORKLOAD-SANDBOX-DEV-001 · rg-dev-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_B2ms"><span class="cell-main">Standard_B2ms <span class="badge gen-v1">v1</span> <span class="badge ok">Run</span></span><span class="cell-sub">2 vCPU · Linux · £0.0693/hr · 240h · Enabled (19:00)</span></td><td class="num c-today" data-sort="16.63" data-col="cur">£16.63</td><td class="num warn c-stay" data-sort="20.79" data-col="feb">£20.79</td><td class="num bad" data-sort="4.16" data-col="delta">+£4.16 (+25%)</td><td class="wrap" data-sort="Standard_B2s_v2" title="az vm resize -g rg-dev-uks-001 -n vm-dev-b2ms-01 --size Standard_B2s_v2 (or Standard_D2lds_v5 if VM uses a local temp disk) (Bsv2/Basv2 keep SCSI but omit local temp disk (use Dldsv5 for in-place temp-disk resize; Bsv2/Basv2 not in sovereign clouds); v6 requires Gen2 + NVMe)"><span class="cell-main" data-col="tgtsku">Standard_B2s_v2</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="17.04" data-col="v5"><span class="cell-main">£17.04</span><span class="cell-sub" data-col="migsub">vs Today: +£0.41</span></td><td class="num ok" data-sort="3.75" data-col="v5save">Saves £3.75 (-18.0%)</td><td class="wrap" title="Quota OK (92 free / 100 standardBSv2Family) | Not migrating: +25% on Standard_B2ms from Feb 2027 · Migrating to Standard_B2s_v2: +2.5% vs today (new SKU rate/size uplift), saves 18.0% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+<tr class="vm-row" data-tenant="22222222-2222-4222-8222-222222222222" data-sub="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" data-mg="Non-Production Sandboxes" data-sku="Standard_D2s_v3" data-gen="v3" data-wave="Wave 1: Drop-in v5 Resize (SCSI)" data-inst="1" data-idle="0" data-live-delta="0.00" data-v5-sku="Standard_D2ds_v5" data-v6-sku="Standard_D2s_v6" data-prov-cur="62.34" data-sched-cur="0.00" data-has-cm="1" data-lm-cost="12.47" data-mtd-ext="0.00" data-billed="0" data-sh-pct="0.00" data-reg-pct="0.00" data-v5-ratio="1.1534" data-v6-ratio="1.0492" data-v5-ri-24x7="30.22" data-v6-ri-24x7="27.45"><td><input type="checkbox" class="vm-mig-check" checked title="Include this VM in migration"></td><td class="wrap" data-sort="vm-dev-stopped-01" title="/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1/resourceGroups/rg-dev-uks-001/providers/Microsoft.Compute/virtualMachines/vm-dev-stopped-01"><span class="cell-main">vm-dev-stopped-01</span><span class="cell-sub">CONTOSO-WORKLOAD-SANDBOX-DEV-001 · rg-dev-uks-001 · uksouth</span></td><td class="wrap" data-sort="Standard_D2s_v3"><span class="cell-main">Standard_D2s_v3 <span class="badge gen-v3">v3</span> <span class="badge dim">Off</span></span><span class="cell-sub">2 vCPU · Linux · £0.0854/hr · 146h</span></td><td class="num c-today" data-sort="12.47" data-col="cur">£12.47</td><td class="num warn c-stay" data-sort="12.47" data-col="feb">£12.47</td><td class="num dim" data-sort="0.00" data-col="delta">No hike (£0)</td><td class="wrap" data-sort="Standard_D2ds_v5" title="az vm resize -g rg-dev-uks-001 -n vm-dev-stopped-01 --size Standard_D2ds_v5 (v5 keeps SCSI (requires AccelNet); v6/v7 require Gen2 + NVMe + MANA)"><span class="cell-main" data-col="tgtsku">Standard_D2ds_v5</span><span class="cell-sub">Wave 1 · Standalone VM</span></td><td class="num ok c-mig" data-sort="14.38" data-col="v5"><span class="cell-main">£14.38</span><span class="cell-sub" data-col="migsub">vs Today: +£1.91</span></td><td class="num bad" data-sort="-1.91" data-col="v5save">+£1.91 (+15.3%)</td><td class="wrap" title="Quota OK (302 free / 350 standardDDSv5Family) | Not migrating: 0% list-price hike on Standard_D2s_v3 in Feb 2027 · Migrating to Standard_D2ds_v5: +15.3% vs today (new SKU rate/size uplift), +15.3% vs not migrating in Feb 2027"><span class="dim">—</span></td></tr>
+</tbody></table></div></div>
+<div class="block"><h3>Lifecycle assessment</h3>
+<p>Windows and SQL versions are inferred from image and SQL VM registration metadata, not verified in the guest. Unknown does not mean absent or supported. ESU dates describe published programs, not coverage or eligibility. SKU price increases are estimates from the existing model; confirm notices in Azure Service Health. Each known support end counts as a finding, even when years away. Lifecycle dates include all announced future deadlines and past deadlines.</p>
+<p>Assessed 2026-11-27; lifecycle catalogue checked 2026-11-27. Retirement rules may differ by cloud; verify the linked Microsoft guidance.</p></div>
+<div class="block"><div class="bar">
+<h3>VM SKU lifecycle (4)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-sku-1">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-sku-1"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Region</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Stage</button></th>
+<th><button type="button">Retirement</button></th>
+<th><button type="button">Estimated price increase</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dev-b2ms-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B2ms</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dev-ds3v2-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS3_v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dev-d4sv3-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">westeurope</td><td class="wrap">Standard_D4s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">9% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+<tr><td class="wrap">vm-dev-stopped-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D2s_v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap"><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions">https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions</a></td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>Windows OS lifecycle (1)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-os-1">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-os-1"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">OS from image</button></th>
+<th><button type="button">Status</button></th>
+<th><button type="button">Support end</button></th>
+<th><button type="button">ESU start</button></th>
+<th><button type="button">ESU end</button></th>
+<th><button type="button">Evidence</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dev-d4sv3-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">Image metadata unavailable</td><td class="wrap">Unknown</td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>SQL Server lifecycle (4)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-sql-1">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-sql-1"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Registration</button></th>
+<th><button type="button">SQL from offer</button></th>
+<th><button type="button">Status</button></th>
+<th><button type="button">Support end</button></th>
+<th><button type="button">ESU start</button></th>
+<th><button type="button">ESU end</button></th>
+<th><button type="button">Evidence</button></th>
+<th><button type="button">Source</button></th>
+</tr></thead><tbody>
+<tr><td class="wrap">vm-dev-b2ms-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dev-ds3v2-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dev-d4sv3-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+<tr><td class="wrap">vm-dev-stopped-01</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not listed</td><td class="wrap">Not listed</td><td class="wrap">No SQL VM image offer available</td><td class="wrap">Unknown</td></tr>
+</tbody></table></div></div>
+<div class="block"><div class="bar">
+<h3>Overlap: two or more findings (0)</h3>
+<input type="search" placeholder="Filter resources" data-filter="lifecycle-overlap-1">
+</div><div class="scroll">
+<table class="sortable" id="lifecycle-overlap-1"><thead><tr>
+<th><button type="button">VM</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Findings</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Windows</button></th>
+<th><button type="button">SQL</button></th>
+</tr></thead><tbody>
+</tbody></table></div></div>
+<div class="block" id="all-vms-1-section"><h3>All VM and scale set inventory (4)</h3>
+<p class="meta">Filters combine: a resource must match every selection. Versions are inferred from Azure metadata; Unknown does not mean healthy or that SQL is absent. SKU generations marked inferred are estimates. Scale sets represent models, not individual guests.</p>
+<div class="bar"><div class="controls">
+<label class="ctrl">SKU generation <select data-field-filter="all-vms-1" data-field="generation"><option value="">All</option><option value="v1">v1</option><option value="v2">v2</option><option value="v3">v3</option></select></label>
+<label class="ctrl">Windows version <select data-field-filter="all-vms-1" data-field="windows"><option value="">All</option><option value="Unknown">Unknown</option></select></label>
+<label class="ctrl">SQL version <select data-field-filter="all-vms-1" data-field="sql"><option value="">All</option><option value="Unknown">Unknown</option></select></label>
+<input type="search" placeholder="Filter resources" aria-label="Search all VM inventory" data-filter="all-vms-1">
+<span class="meta" data-count-for="all-vms-1">4 items</span>
+</div></div><div class="scroll">
+<table class="sortable" id="all-vms-1"><thead><tr>
+<th><button type="button">VM or scale set</button></th>
+<th><button type="button">Type</button></th>
+<th><button type="button">Subscription</button></th>
+<th><button type="button">Resource group</button></th>
+<th><button type="button">Region</button></th>
+<th><button type="button">SKU</button></th>
+<th><button type="button">Generation</button></th>
+<th><button type="button">SKU stage</button></th>
+<th><button type="button">SKU retirement</button></th>
+<th><button type="button">Estimated price increase</button></th>
+<th><button type="button">OS type</button></th>
+<th><button type="button">Windows version</button></th>
+<th><button type="button">Windows support end</button></th>
+<th><button type="button">SQL registration</button></th>
+<th><button type="button">SQL version</button></th>
+<th><button type="button">SQL support end</button></th>
+<th><button type="button">Findings</button></th>
+</tr></thead><tbody>
+<tr data-generation="v1" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dev-b2ms-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_B2ms</td><td class="wrap">v1</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v2" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dev-ds3v2-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_DS3_v2</td><td class="wrap">v2</td><td class="wrap">Model: End of Life</td><td class="wrap">01/05/2028</td><td class="wrap">25% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dev-d4sv3-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">westeurope</td><td class="wrap">Standard_D4s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">9% (model estimate)</td><td class="wrap">Windows</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+<tr data-generation="v3" data-windows="Unknown" data-sql="Unknown"><td class="wrap">vm-dev-stopped-01</td><td class="wrap">VM</td><td class="wrap">CONTOSO-WORKLOAD-SANDBOX-DEV-001</td><td class="wrap">rg-dev-uks-001</td><td class="wrap">uksouth</td><td class="wrap">Standard_D2s_v3</td><td class="wrap">v3</td><td class="wrap">Model: End of Life</td><td class="wrap">15/11/2029</td><td class="wrap">0% (model estimate)</td><td class="wrap">Linux</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">Not found</td><td class="wrap">Unknown</td><td class="wrap">Unknown</td><td class="wrap">1/3</td></tr>
+</tbody></table></div></div>
+</section>
+<footer><a href="https://github.com/danielfears/azure-legacy-vm-report" target="_blank" rel="noopener noreferrer">azure-legacy-vm-report v1.1.0</a> &middot; Read-only Azure inventory &amp; Retail Prices model</footer>
+</main>
+<script>
+(function () {
+  function cellValue(cell) {
+    var sort = cell.getAttribute('data-sort');
+    return (sort !== null ? sort : cell.textContent).trim().toLowerCase();
+  }
+  document.querySelectorAll('table.sortable').forEach(function (table) {
+    var heads = table.querySelectorAll('thead tr:last-child th');
+    heads.forEach(function (th, index) {
+      var button = th.querySelector('button');
+      if (!button) { return; }
+      button.addEventListener('click', function () {
+        var ascending = th.getAttribute('aria-sort') !== 'ascending';
+        heads.forEach(function (other) { other.removeAttribute('aria-sort'); });
+        th.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+        var numeric = th.classList.contains('num');
+        var body = table.tBodies[0];
+        var rows = Array.prototype.slice.call(body.rows);
+        rows.sort(function (a, b) {
+          if (a.classList.contains('total-row')) { return 1; }
+          if (b.classList.contains('total-row')) { return -1; }
+          var x = cellValue(a.cells[index]), y = cellValue(b.cells[index]);
+          if (numeric) {
+            x = parseFloat(x); y = parseFloat(y);
+            x = isNaN(x) ? -Infinity : x; y = isNaN(y) ? -Infinity : y;
+            return ascending ? x - y : y - x;
+          }
+          return ascending ? x.localeCompare(y) : y.localeCompare(x);
+        });
+        rows.forEach(function (row) { body.appendChild(row); });
+      });
+    });
+  });
+
+  function updateScrollCues() {
+    document.querySelectorAll('.scroll').forEach(function (sc) {
+      var overflows = sc.scrollWidth > sc.clientWidth + 4;
+      var left = sc.scrollLeft > 4;
+      var right = (sc.scrollLeft + sc.clientWidth) < (sc.scrollWidth - 4);
+      sc.classList.toggle('has-overflow-left', overflows && left);
+      sc.classList.toggle('has-overflow-right', overflows && right);
+      var block = sc.closest('.block, .panel');
+      if (!block) { return; }
+      var hint = block.querySelector('.scroll-hint');
+      if (!hint && overflows) {
+        var bar = block.querySelector('.bar');
+        if (bar) {
+          hint = document.createElement('span');
+          hint.className = 'scroll-hint visible';
+          hint.innerHTML = '⇄ Scroll table <button type="button" class="scroll-btn" data-dir="-1">←</button><button type="button" class="scroll-btn" data-dir="1">→</button>';
+          hint.querySelectorAll('button').forEach(function (b) {
+            b.addEventListener('click', function () {
+              var d = parseInt(b.getAttribute('data-dir'), 10) || 1;
+              sc.scrollBy({ left: d * 320, behavior: 'smooth' });
+            });
+          });
+          bar.appendChild(hint);
+        }
+      } else if (hint) {
+        hint.classList.toggle('visible', overflows);
+      }
+    });
+  }
+  document.querySelectorAll('.scroll').forEach(function (sc) {
+    sc.addEventListener('scroll', updateScrollCues);
+  });
+  window.addEventListener('resize', updateScrollCues);
+  setTimeout(updateScrollCues, 50);
+
+  document.querySelectorAll('.tab-btn[data-tab-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var group = btn.getAttribute('data-tab-group');
+      var target = btn.getAttribute('data-tab-target');
+      document.querySelectorAll('.tab-btn[data-tab-group="' + group + '"]').forEach(function (b) {
+        b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+      });
+      document.querySelectorAll('.tab-pane[data-tab-group="' + group + '"]').forEach(function (pane) {
+        pane.hidden = (target !== 'all' && pane.getAttribute('data-pane') !== target);
+      });
+      setTimeout(updateScrollCues, 20);
+    });
+  });
+
+  function applyFilters(tableId) {
+    var table = document.getElementById(tableId);
+    if (!table) { return; }
+    var searchInput = document.querySelector('input[data-filter="' + tableId + '"]');
+    var genSelect = document.querySelector('select[data-gen-filter="' + tableId + '"]');
+    var hikedOnlyCb = document.querySelector('input[data-hiked-filter="' + tableId + '"]');
+    var activeOnlyCb = document.querySelector('input[data-active-filter="' + tableId + '"]');
+    var fieldFilters = document.querySelectorAll('select[data-field-filter="' + tableId + '"]');
+    var countBadge = document.querySelector('[data-count-for="' + tableId + '"]');
+    var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    var gen = genSelect ? genSelect.value : '';
+    var hikedOnly = hikedOnlyCb && hikedOnlyCb.checked;
+    var activeOnly = activeOnlyCb && activeOnlyCb.checked;
+    var shown = 0, total = table.tBodies[0].rows.length;
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (row) {
+      var rowGen = row.getAttribute('data-gen') || '';
+      var matchGen = !gen || rowGen === gen;
+      var matchText = !query || row.textContent.toLowerCase().indexOf(query) !== -1;
+      var rowDelta = parseFloat(row.getAttribute('data-live-delta') || '0');
+      var matchHiked = !hikedOnly || Math.abs(rowDelta) > 0.005;
+      var matchActive = !activeOnly || row.getAttribute('data-billed') === '1';
+      var matchFields = Array.prototype.every.call(fieldFilters, function (filter) {
+        return !filter.value || row.getAttribute('data-' + filter.getAttribute('data-field')) === filter.value;
+      });
+      var vis = matchGen && matchText && matchHiked && matchActive && matchFields;
+      row.hidden = !vis;
+      if (vis) { shown += 1; }
+    });
+    if (countBadge) {
+      countBadge.textContent = shown === total ? (total + ' items') : (shown + ' of ' + total);
+    }
+  }
+
+  document.querySelectorAll('input[data-filter]').forEach(function (input) {
+    var id = input.getAttribute('data-filter');
+    input.addEventListener('input', function () { applyFilters(id); });
+  });
+  document.querySelectorAll('select[data-gen-filter]').forEach(function (sel) {
+    var id = sel.getAttribute('data-gen-filter');
+    sel.addEventListener('change', function () { applyFilters(id); });
+  });
+  document.querySelectorAll('select[data-field-filter]').forEach(function (sel) {
+    var id = sel.getAttribute('data-field-filter');
+    sel.addEventListener('change', function () { applyFilters(id); });
+  });
+  document.querySelectorAll('input[data-hiked-filter], input[data-active-filter]').forEach(function (cb) {
+    var id = cb.getAttribute('data-hiked-filter') || cb.getAttribute('data-active-filter');
+    cb.addEventListener('change', function () { applyFilters(id); });
+  });
+
+  var simPanel = document.getElementById('hike-simulator');
+  if (!simPanel) { return; }
+  var sym = simPanel.getAttribute('data-symbol') || '£';
+  var v1Input = document.getElementById('sim-v1');
+  var v2Input = document.getElementById('sim-v2');
+  var v3Input = document.getElementById('sim-v3');
+  var costSourceSelect = document.getElementById('sim-cost-source');
+  var deallocCheck = document.getElementById('sim-dealloc');
+  var targetTierSelect = document.getElementById('sim-target-tier');
+  var genMigChecks = simPanel.querySelectorAll('input.gen-mig-check');
+  var shutIdleCheck = document.getElementById('sim-shut-idle');
+  var modeButtons = simPanel.querySelectorAll('button[data-mode]');
+  var presetButtons = simPanel.querySelectorAll('button[data-mig-preset]');
+  var currentMode = simPanel.getAttribute('data-initial-mode') || 'service-health';
+
+  function fmtMoney(val, signed) {
+    var abs = Math.abs(val);
+    var formatted = abs.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (signed) {
+      return (val > 0.004 ? '+' : (val < -0.004 ? '-' : '+')) + sym + formatted;
+    }
+    return (val < -0.004 ? '-' : '') + sym + formatted;
+  }
+
+  function fmtPct(val) {
+    var r = Math.round(val * 10) / 10;
+    var prefix = r >= 0 ? '+' : '';
+    return prefix + (Math.abs(r - Math.round(r)) < 0.01 ? Math.round(r) : r.toFixed(1)) + '%';
+  }
+
+  function fmtDeltaAndPct(delta, base) {
+    if (Math.abs(delta) < 0.005) { return 'No hike (' + sym + '0)'; }
+    var pct = base > 0 ? (delta / base) * 100 : 0;
+    return fmtMoney(delta, true) + ' (' + fmtPct(pct) + ')';
+  }
+
+  function fmtNetVsStay(deltaVsFeb, feb) {
+    if (Math.abs(deltaVsFeb) < 0.005) { return 'No change (' + sym + '0)'; }
+    var pct = feb > 0 ? Math.abs((deltaVsFeb / feb) * 100) : 0;
+    var pctStr = (Math.abs(pct - Math.round(pct)) < 0.05 ? Math.round(pct) : pct.toFixed(1)) + '%';
+    if (deltaVsFeb < 0) {
+      return 'Saves ' + fmtMoney(-deltaVsFeb, false) + ' (-' + pctStr + ')';
+    }
+    return fmtMoney(deltaVsFeb, true) + ' (+' + pctStr + ')';
+  }
+
+  function buildPlainBreakdown(legSku, tgtSku, hikePct, pctVsCur, pctVsFeb, deltaVsCur, deltaVsFeb) {
+    var stayPart = hikePct > 0.05
+      ? ('Not migrating: ' + fmtPct(hikePct) + ' hike on ' + legSku + ' in Feb 2027')
+      : ('Not migrating: 0% list-price hike on ' + legSku + ' in Feb 2027');
+    var curPart = '';
+    if (pctVsCur < -0.1) {
+      curPart = 'Migrating to ' + tgtSku + ': down ' + fmtPct(pctVsCur) + ' (' + fmtMoney(deltaVsCur, true) + '/mo vs today — new SKU is cheaper)';
+    } else if (pctVsCur > 0.1) {
+      curPart = 'Migrating to ' + tgtSku + ': up ' + fmtPct(pctVsCur) + ' (' + fmtMoney(deltaVsCur, true) + '/mo vs today due to new SKU rate/size)';
+    } else {
+      curPart = 'Migrating to ' + tgtSku + ': 0% (' + fmtMoney(0, false) + '/mo vs today — same rate)';
+    }
+    var febPart = '';
+    if (pctVsFeb < -0.1) {
+      febPart = 'saves ' + Math.abs(pctVsFeb).toFixed(1) + '% (' + fmtMoney(-deltaVsFeb, false) + '/mo) vs not migrating in Feb 2027';
+    } else if (pctVsFeb > 0.1) {
+      febPart = 'paying ' + fmtPct(pctVsFeb) + ' (' + fmtMoney(deltaVsFeb, true) + '/mo) vs not migrating in Feb 2027';
+    } else {
+      febPart = '0% vs Feb 2027 PAYG (unlocks 3Y RI/SP)';
+    }
+    return stayPart + ' · ' + curPart + '; ' + febPart;
+  }
+
+  function resolveBaseline(row, source, includeDealloc) {
+    var provCur = parseFloat(row.getAttribute('data-prov-cur') || '0');
+    var schedCur = parseFloat(row.getAttribute('data-sched-cur') || provCur);
+    var billedNow = row.getAttribute('data-billed') === '1';
+    var retailCur = (billedNow || includeDealloc) ? provCur : 0;
+    var retailSchedCur = (billedNow || includeDealloc) ? schedCur : 0;
+    if (source === 'retail') {
+      return retailCur;
+    }
+    if (source === 'retail-scheduled') {
+      return retailSchedCur;
+    }
+    var hasCm = row.getAttribute('data-has-cm') === '1';
+    if (!hasCm) {
+      return retailSchedCur;
+    }
+    var lmCost = parseFloat(row.getAttribute('data-lm-cost') || '0');
+    var mtdExt = parseFloat(row.getAttribute('data-mtd-ext') || '0');
+    if (source === 'last-month') {
+      return (lmCost === 0 && includeDealloc) ? provCur : lmCost;
+    }
+    if (source === 'mtd') {
+      return (mtdExt === 0 && includeDealloc) ? provCur : mtdExt;
+    }
+    if (lmCost > 0) { return lmCost; }
+    if (mtdExt > 0) { return mtdExt; }
+    return includeDealloc ? provCur : 0;
+  }
+
+  function computeCandidateCosts(row, cur, tier) {
+    var v5Ratio = parseFloat(row.getAttribute('data-v5-ratio') || '1');
+    var v6Ratio = parseFloat(row.getAttribute('data-v6-ratio') || String(v5Ratio));
+    var v5Ri24x7 = parseFloat(row.getAttribute('data-v5-ri-24x7') || '0');
+    var v6Ri24x7 = parseFloat(row.getAttribute('data-v6-ri-24x7') || String(v5Ri24x7));
+    var paygV5 = cur * v5Ratio;
+    var paygV6 = cur * v6Ratio;
+    var riV5 = cur > 0 ? (v5Ri24x7 > 0 ? Math.min(paygV5, v5Ri24x7) : paygV5 * 0.55) : 0;
+    var riV6 = cur > 0 ? (v6Ri24x7 > 0 ? Math.min(paygV6, v6Ri24x7) : paygV6 * 0.55) : 0;
+    var isV6 = (tier === 'v6-payg' || tier === 'v6-ri');
+    var candMo = tier === 'v6-payg' ? paygV6 : (tier === 'v5-ri' ? riV5 : (tier === 'v6-ri' ? riV6 : paygV5));
+    var candRiMo = isV6 ? riV6 : riV5;
+    var baseRatio = isV6 ? v6Ratio : v5Ratio;
+    return { candMo: candMo, candRiMo: candRiMo, baseRatio: baseRatio };
+  }
+
+  function resolveTargetSkuName(row, tier) {
+    var v5Sku = row.getAttribute('data-v5-sku') || '';
+    var v6Sku = row.getAttribute('data-v6-sku') || v5Sku;
+    if (tier === 'v6-payg') { return v6Sku; }
+    if (tier === 'v5-ri') { return v5Sku + ' (3Y RI)'; }
+    if (tier === 'v6-ri') { return v6Sku + ' (3Y RI)'; }
+    return v5Sku;
+  }
+
+  function resolveHikePct(row, gen, v1Pct, v2Pct, v3Pct) {
+    var shPct = parseFloat(row.getAttribute('data-sh-pct') || '0');
+    var regPct = parseFloat(row.getAttribute('data-reg-pct') || '0');
+    if (currentMode === 'service-health') {
+      return shPct;
+    }
+    if (currentMode === 'legacy-25') {
+      return (gen === 'v1' || gen === 'v2' || gen === 'v3') ? v1Pct : regPct;
+    }
+    if (gen === 'v1') { return v1Pct; }
+    if (gen === 'v2') { return v2Pct; }
+    if (gen === 'v3') { return v3Pct; }
+    return regPct;
+  }
+
+  function syncParentCheckboxes() {
+    document.querySelectorAll('tr.sku-summary-row').forEach(function (srow) {
+      var sCb = srow.querySelector('input.sku-mig-check');
+      if (!sCb) { return; }
+      var sku = sCb.getAttribute('data-sku') || '';
+      var tenant = sCb.getAttribute('data-tenant') || '';
+      var total = 0, checked = 0;
+      document.querySelectorAll('tr.vm-row').forEach(function (r) {
+        if (r.getAttribute('data-sku') === sku && r.getAttribute('data-tenant') === tenant) {
+          var cb = r.querySelector('input.vm-mig-check');
+          if (cb) {
+            total += 1;
+            if (cb.checked) { checked += 1; }
+          }
+        }
+      });
+      if (total > 0) {
+        sCb.checked = checked > 0;
+        sCb.indeterminate = checked > 0 && checked < total;
+      }
+    });
+    genMigChecks.forEach(function (gCb) {
+      var gen = gCb.getAttribute('data-gen') || '';
+      var boxes = document.querySelectorAll('tr.vm-row[data-gen="' + gen + '"] input.vm-mig-check');
+      var total = boxes.length, checked = 0;
+      Array.prototype.forEach.call(boxes, function (cb) {
+        if (cb.checked) { checked += 1; }
+      });
+      if (total > 0) {
+        gCb.checked = checked > 0;
+        gCb.indeterminate = checked > 0 && checked < total;
+      }
+    });
+  }
+
+  function recalc() {
+    var v1Pct = parseFloat(v1Input.value) || 0;
+    var v2Pct = parseFloat(v2Input.value) || 0;
+    var v3Pct = parseFloat(v3Input.value) || 0;
+    var costSource = costSourceSelect ? costSourceSelect.value : 'auto';
+    var includeDealloc = deallocCheck && deallocCheck.checked;
+    var tier = targetTierSelect ? targetTierSelect.value : 'v5-payg';
+    var shutIdle = shutIdleCheck && shutIdleCheck.checked;
+
+    var vmRows = document.querySelectorAll('tr.vm-row');
+    if (!vmRows.length) { return; }
+
+    var genStats = {
+      v1: { cur: 0, feb: 0, plan: 0, planRi: 0 },
+      v2: { cur: 0, feb: 0, plan: 0, planRi: 0 },
+      v3: { cur: 0, feb: 0, plan: 0, planRi: 0 },
+      v4: { cur: 0, feb: 0, plan: 0, planRi: 0 },
+      v5: { cur: 0, feb: 0, plan: 0, planRi: 0 },
+      v6: { cur: 0, feb: 0, plan: 0, planRi: 0 }
+    };
+    var skuStats = {};
+    var subStats = {};
+    var mgStats = {};
+    var waveStats = {};
+    var totalCur = 0, totalFeb = 0, totalPlan = 0, totalPlanRi = 0;
+    var migratedCount = 0, stayedCount = 0, idleShutCount = 0;
+
+    vmRows.forEach(function (row) {
+      var gen = row.getAttribute('data-gen') || 'v3';
+      var sku = row.getAttribute('data-sku') || '';
+      var sub = row.getAttribute('data-sub') || '';
+      var mg = row.getAttribute('data-mg') || 'Tenant Root';
+      var wave = row.getAttribute('data-wave') || '';
+      var tenant = row.getAttribute('data-tenant') || '';
+      var instCount = parseInt(row.getAttribute('data-inst') || '1', 10) || 1;
+      var isIdle = row.getAttribute('data-idle') === '1';
+      var vmCheck = row.querySelector('input.vm-mig-check');
+      var isMigrated = vmCheck ? vmCheck.checked : true;
+
+      var cur = resolveBaseline(row, costSource, includeDealloc);
+      var pct = resolveHikePct(row, gen, v1Pct, v2Pct, v3Pct);
+      var feb = cur * (1 + pct / 100);
+      var delta = feb - cur;
+      row.setAttribute('data-live-delta', delta.toFixed(2));
+
+      var costs = computeCandidateCosts(row, cur, tier);
+      var candMo = costs.candMo;
+      var candRiMo = costs.candRiMo;
+
+      var planMo = (shutIdle && isIdle) ? 0 : (isMigrated ? candMo : feb);
+      var planRiMo = (shutIdle && isIdle) ? 0 : (isMigrated ? candRiMo : feb);
+
+      var deltaVsCur = planMo - cur;
+      var pctVsCur = cur > 0 ? (deltaVsCur / cur) * 100 : (isMigrated ? (costs.baseRatio - 1) * 100 : pct);
+      var deltaVsFeb = planMo - feb;
+      var pctVsFeb = feb > 0 ? (deltaVsFeb / feb) * 100 : 0;
+      var saveVsFeb = feb - planMo;
+
+      if (shutIdle && isIdle) {
+        idleShutCount += instCount;
+      } else if (isMigrated) {
+        migratedCount += instCount;
+      } else {
+        stayedCount += instCount;
+      }
+
+      var baseTgtLabel = resolveTargetSkuName(row, tier);
+      var tgtSkuLabel = (shutIdle && isIdle)
+        ? 'Stop Idle VM'
+        : (isMigrated ? baseTgtLabel : (sku + ' (Stay)'));
+
+      var curCell = row.querySelector('[data-col="cur"]');
+      var febCell = row.querySelector('[data-col="feb"]');
+      var deltaCell = row.querySelector('[data-col="delta"]');
+      var pctCell = row.querySelector('[data-col="pct"]');
+      var tgtSkuCell = row.querySelector('[data-col="tgtsku"]');
+      var v5Cell = row.querySelector('[data-col="v5"]');
+      var migSubEl = row.querySelector('[data-col="migsub"]');
+      var migCurCell = row.querySelector('[data-col="migcur"]');
+      var v5SaveCell = row.querySelector('[data-col="v5save"]');
+      var breakdownCell = row.querySelector('[data-col="breakdown"]');
+
+      if (curCell) { curCell.textContent = fmtMoney(cur, false); curCell.setAttribute('data-sort', cur.toFixed(2)); }
+      if (febCell) { febCell.textContent = fmtMoney(feb, false); febCell.setAttribute('data-sort', feb.toFixed(2)); }
+      if (deltaCell) {
+        deltaCell.textContent = fmtDeltaAndPct(delta, cur);
+        deltaCell.setAttribute('data-sort', delta.toFixed(2));
+        deltaCell.className = 'num ' + (delta > 0.005 ? 'bad' : 'dim');
+      }
+      if (pctCell) { pctCell.textContent = fmtPct(pct); pctCell.setAttribute('data-sort', pct.toFixed(2)); }
+      if (tgtSkuCell) { tgtSkuCell.textContent = tgtSkuLabel; }
+      if (v5Cell) {
+        var v5Main = v5Cell.querySelector('.cell-main');
+        if (v5Main) { v5Main.textContent = fmtMoney(planMo, false); }
+        else { v5Cell.textContent = fmtMoney(planMo, false); }
+        v5Cell.setAttribute('data-sort', planMo.toFixed(2));
+      }
+      if (migSubEl) {
+        migSubEl.textContent = Math.abs(deltaVsCur) > 0.005 ? ('vs Today: ' + fmtMoney(deltaVsCur, true)) : '';
+      }
+      if (migCurCell) {
+        migCurCell.textContent = fmtDeltaAndPct(deltaVsCur, cur);
+        migCurCell.setAttribute('data-sort', deltaVsCur.toFixed(2));
+        migCurCell.className = 'num ' + (deltaVsCur < -0.01 ? 'ok' : (deltaVsCur > 0.01 ? 'warn' : 'dim'));
+      }
+      if (v5SaveCell) {
+        v5SaveCell.textContent = fmtNetVsStay(deltaVsFeb, feb);
+        v5SaveCell.setAttribute('data-sort', saveVsFeb.toFixed(2));
+        v5SaveCell.className = 'num ' + (deltaVsFeb < -0.01 ? 'ok' : (deltaVsFeb > 0.01 ? 'bad' : 'dim'));
+      }
+      if (breakdownCell) {
+        breakdownCell.textContent = buildPlainBreakdown(sku, baseTgtLabel, pct, pctVsCur, pctVsFeb, deltaVsCur, deltaVsFeb);
+      }
+
+      if (genStats[gen]) {
+        genStats[gen].cur += cur; genStats[gen].feb += feb;
+        genStats[gen].plan += planMo; genStats[gen].planRi += planRiMo;
+      }
+      totalCur += cur; totalFeb += feb; totalPlan += planMo; totalPlanRi += planRiMo;
+
+      var skuKey = tenant + '|' + sku;
+      if (!skuStats[skuKey]) { skuStats[skuKey] = { cur: 0, feb: 0, plan: 0, pct: pct }; }
+      skuStats[skuKey].cur += cur; skuStats[skuKey].feb += feb; skuStats[skuKey].plan += planMo;
+
+      var subKey = tenant + '|' + sub;
+      if (!subStats[subKey]) { subStats[subKey] = { cur: 0, feb: 0, plan: 0 }; }
+      subStats[subKey].cur += cur; subStats[subKey].feb += feb; subStats[subKey].plan += planMo;
+
+      var mgKey = tenant + '|' + mg;
+      if (!mgStats[mgKey]) { mgStats[mgKey] = { cur: 0, feb: 0, plan: 0 }; }
+      mgStats[mgKey].cur += cur; mgStats[mgKey].feb += feb; mgStats[mgKey].plan += planMo;
+
+      var waveKey = tenant + '|' + wave;
+      if (!waveStats[waveKey]) { waveStats[waveKey] = { cur: 0, feb: 0, plan: 0, planRi: 0 }; }
+      waveStats[waveKey].cur += cur; waveStats[waveKey].feb += feb;
+      waveStats[waveKey].plan += planMo; waveStats[waveKey].planRi += planRiMo;
+    });
+
+    var totalDelta = totalFeb - totalCur;
+    var totalYrDelta = totalDelta * 12;
+    var totalPct = totalCur > 0 ? (totalDelta / totalCur) * 100 : 0;
+    var blendedVsCur = totalPlan - totalCur;
+    var blendedVsCurPct = totalCur > 0 ? (blendedVsCur / totalCur) * 100 : 0;
+    var blendedVsFeb = totalPlan - totalFeb;
+    var blendedVsFebPct = totalFeb > 0 ? (blendedVsFeb / totalFeb) * 100 : 0;
+
+    var kpiCur = document.getElementById('kpi-current-mo');
+    var kpiCurYr = document.getElementById('kpi-current-yr');
+    var kpiFeb = document.getElementById('kpi-feb-mo');
+    var kpiFebYr = document.getElementById('kpi-feb-yr');
+    var kpiDelta = document.getElementById('kpi-delta-mo');
+    var kpiYr = document.getElementById('kpi-delta-yr');
+    var kpiPlanMo = document.getElementById('kpi-plan-mo');
+    var kpiPlanYr = document.getElementById('kpi-plan-yr');
+    var kpiPlanVsCur = document.getElementById('kpi-plan-vs-cur');
+    var kpiPlanVsFeb = document.getElementById('kpi-plan-vs-feb');
+
+    if (kpiCur) { kpiCur.textContent = fmtMoney(totalCur, false) + ' / mo'; }
+    if (kpiCurYr) { kpiCurYr.textContent = fmtMoney(totalCur * 12, false) + ' / yr'; }
+    if (kpiFeb) { kpiFeb.textContent = fmtMoney(totalFeb, false) + ' / mo'; }
+    if (kpiFebYr) { kpiFebYr.textContent = fmtMoney(totalFeb * 12, false) + ' / yr'; }
+    if (kpiDelta) { kpiDelta.textContent = 'vs Today: ' + fmtMoney(totalDelta, true) + '/mo (' + fmtPct(totalPct) + ')'; }
+    if (kpiYr) { kpiYr.textContent = fmtMoney(totalYrDelta, true) + ' / yr hike'; }
+
+    if (kpiPlanMo) { kpiPlanMo.textContent = fmtMoney(totalPlan, false) + ' / mo'; }
+    if (kpiPlanYr) {
+      var idleSuffix = idleShutCount > 0 ? (' · ' + idleShutCount + ' idle stopped') : '';
+      kpiPlanYr.textContent = fmtMoney(totalPlan * 12, false) + ' / yr · ' + migratedCount + ' migrated, ' + stayedCount + ' staying' + idleSuffix;
+    }
+    if (kpiPlanVsCur) {
+      kpiPlanVsCur.textContent = 'vs Today: ' + fmtMoney(blendedVsCur, true) + '/mo (' + fmtPct(blendedVsCurPct) + ')';
+      kpiPlanVsCur.className = 'hpill ' + (blendedVsCur <= 0.01 ? 'ok' : 'warn');
+    }
+    if (kpiPlanVsFeb) {
+      kpiPlanVsFeb.textContent = 'vs Do Nothing: ' + fmtMoney(blendedVsFeb, true) + '/mo (' + fmtPct(blendedVsFebPct) + ') · ' + fmtMoney(blendedVsFeb * 12, true) + '/yr';
+      kpiPlanVsFeb.className = 'hpill ' + (blendedVsFeb <= 0.01 ? 'ok' : 'bad');
+    }
+
+    document.querySelectorAll('tr.gen-summary-row').forEach(function (row) {
+      var g = row.getAttribute('data-gen-summary');
+      var st = g === 'Total' ? { cur: totalCur, feb: totalFeb, plan: totalPlan, planRi: totalPlanRi } : genStats[g];
+      if (!st) { return; }
+      var d = st.feb - st.cur;
+      var mCur = st.plan - st.cur;
+      var mFeb = st.plan - st.feb;
+      var cEl = row.querySelector('[data-col="cur"]');
+      var fEl = row.querySelector('[data-col="feb"]');
+      var dEl = row.querySelector('[data-col="delta"]');
+      var v5El = row.querySelector('[data-col="v5"]');
+      var mCurEl = row.querySelector('[data-col="migcur"]');
+      var v5sEl = row.querySelector('[data-col="v5save"]');
+      var v5riEl = row.querySelector('[data-col="v5ri"]');
+      if (cEl) { cEl.textContent = fmtMoney(st.cur, false); }
+      if (fEl) { fEl.textContent = fmtMoney(st.feb, false); }
+      if (dEl) {
+        dEl.textContent = fmtDeltaAndPct(d, st.cur);
+        dEl.className = 'num ' + (d > 0.005 ? 'bad' : 'dim');
+      }
+      if (v5El) { v5El.textContent = fmtMoney(st.plan, false); }
+      if (mCurEl) {
+        mCurEl.textContent = fmtDeltaAndPct(mCur, st.cur);
+        mCurEl.className = 'num ' + (mCur < -0.01 ? 'ok' : (mCur > 0.01 ? 'warn' : 'dim'));
+      }
+      if (v5sEl) {
+        v5sEl.textContent = fmtNetVsStay(mFeb, st.feb);
+        v5sEl.className = 'num ' + (mFeb < -0.01 ? 'ok' : (mFeb > 0.01 ? 'bad' : 'dim'));
+      }
+      if (v5riEl) { v5riEl.textContent = fmtMoney(st.planRi, false); }
+    });
+
+    document.querySelectorAll('tr.sku-summary-row').forEach(function (row) {
+      var key = row.getAttribute('data-sku-key');
+      var st = skuStats[key];
+      if (!st) { return; }
+      var d = st.feb - st.cur;
+      var mCur = st.plan - st.cur;
+      var mFeb = st.plan - st.feb;
+      var cEl = row.querySelector('[data-col="cur"]');
+      var fEl = row.querySelector('[data-col="feb"]');
+      var dEl = row.querySelector('[data-col="delta"]');
+      var yEl = row.querySelector('[data-col="yr"]');
+      var v5El = row.querySelector('[data-col="v5"]');
+      var mSubEl = row.querySelector('[data-col="migsub"]');
+      var mCurEl = row.querySelector('[data-col="migcur"]');
+      var v5sEl = row.querySelector('[data-col="v5save"]');
+      if (cEl) { cEl.textContent = fmtMoney(st.cur, false); cEl.setAttribute('data-sort', st.cur.toFixed(2)); }
+      if (fEl) { fEl.textContent = fmtMoney(st.feb, false); fEl.setAttribute('data-sort', st.feb.toFixed(2)); }
+      if (dEl) {
+        dEl.textContent = fmtDeltaAndPct(d, st.cur);
+        dEl.setAttribute('data-sort', d.toFixed(2));
+        dEl.className = 'num ' + (d > 0.005 ? 'bad' : 'dim');
+      }
+      if (yEl) { yEl.textContent = fmtMoney(d * 12, true); yEl.setAttribute('data-sort', (d * 12).toFixed(2)); }
+      if (v5El) {
+        var v5Main = v5El.querySelector('.cell-main');
+        if (v5Main) { v5Main.textContent = fmtMoney(st.plan, false); }
+        else { v5El.textContent = fmtMoney(st.plan, false); }
+        v5El.setAttribute('data-sort', st.plan.toFixed(2));
+      }
+      if (mSubEl) {
+        mSubEl.textContent = Math.abs(mCur) > 0.005 ? ('vs Today: ' + fmtMoney(mCur, true)) : '';
+      }
+      if (mCurEl) {
+        mCurEl.textContent = fmtDeltaAndPct(mCur, st.cur);
+        mCurEl.setAttribute('data-sort', mCur.toFixed(2));
+        mCurEl.className = 'num ' + (mCur < -0.01 ? 'ok' : (mCur > 0.01 ? 'warn' : 'dim'));
+      }
+      if (v5sEl) {
+        v5sEl.textContent = fmtNetVsStay(mFeb, st.feb);
+        v5sEl.setAttribute('data-sort', (-mFeb).toFixed(2));
+        v5sEl.className = 'num ' + (mFeb < -0.01 ? 'ok' : (mFeb > 0.01 ? 'bad' : 'dim'));
+      }
+    });
+
+    document.querySelectorAll('tr.sub-summary-row').forEach(function (row) {
+      var key = row.getAttribute('data-sub-key');
+      var st = subStats[key];
+      if (!st) { return; }
+      var d = st.feb - st.cur;
+      var mFeb = st.plan - st.feb;
+      var cEl = row.querySelector('[data-col="cur"]');
+      var fEl = row.querySelector('[data-col="feb"]');
+      var dEl = row.querySelector('[data-col="delta"]');
+      var yEl = row.querySelector('[data-col="yr"]');
+      var v5El = row.querySelector('[data-col="v5"]');
+      var v5sEl = row.querySelector('[data-col="v5save"]');
+      if (cEl) { cEl.textContent = fmtMoney(st.cur, false); cEl.setAttribute('data-sort', st.cur.toFixed(2)); }
+      if (fEl) { fEl.textContent = fmtMoney(st.feb, false); fEl.setAttribute('data-sort', st.feb.toFixed(2)); }
+      if (dEl) {
+        dEl.textContent = fmtDeltaAndPct(d, st.cur);
+        dEl.setAttribute('data-sort', d.toFixed(2));
+        dEl.className = 'num ' + (d > 0.005 ? 'bad' : 'dim');
+      }
+      if (yEl) { yEl.textContent = fmtMoney(d * 12, true); yEl.setAttribute('data-sort', (d * 12).toFixed(2)); }
+      if (v5El) { v5El.textContent = fmtMoney(st.plan, false); v5El.setAttribute('data-sort', st.plan.toFixed(2)); }
+      if (v5sEl) {
+        v5sEl.textContent = fmtNetVsStay(mFeb, st.feb);
+        v5sEl.setAttribute('data-sort', (-mFeb).toFixed(2));
+        v5sEl.className = 'num ' + (mFeb < -0.01 ? 'ok' : (mFeb > 0.01 ? 'bad' : 'dim'));
+      }
+    });
+
+    document.querySelectorAll('tr.mg-summary-row').forEach(function (row) {
+      var key = row.getAttribute('data-mg-key');
+      var st = mgStats[key];
+      if (!st) { return; }
+      var d = st.feb - st.cur;
+      var mFeb = st.plan - st.feb;
+      var cEl = row.querySelector('[data-col="cur"]');
+      var fEl = row.querySelector('[data-col="feb"]');
+      var dEl = row.querySelector('[data-col="delta"]');
+      var v5El = row.querySelector('[data-col="v5"]');
+      var v5sEl = row.querySelector('[data-col="v5save"]');
+      if (cEl) { cEl.textContent = fmtMoney(st.cur, false); cEl.setAttribute('data-sort', st.cur.toFixed(2)); }
+      if (fEl) { fEl.textContent = fmtMoney(st.feb, false); fEl.setAttribute('data-sort', st.feb.toFixed(2)); }
+      if (dEl) {
+        dEl.textContent = fmtDeltaAndPct(d, st.cur);
+        dEl.setAttribute('data-sort', d.toFixed(2));
+        dEl.className = 'num ' + (d > 0.005 ? 'bad' : 'dim');
+      }
+      if (v5El) { v5El.textContent = fmtMoney(st.plan, false); v5El.setAttribute('data-sort', st.plan.toFixed(2)); }
+      if (v5sEl) {
+        v5sEl.textContent = fmtNetVsStay(mFeb, st.feb);
+        v5sEl.setAttribute('data-sort', (-mFeb).toFixed(2));
+        v5sEl.className = 'num ' + (mFeb < -0.01 ? 'ok' : (mFeb > 0.01 ? 'bad' : 'dim'));
+      }
+    });
+
+    document.querySelectorAll('tr.wave-summary-row').forEach(function (row) {
+      var key = row.getAttribute('data-wave-key');
+      var st = waveStats[key];
+      if (!st) { return; }
+      var mCur = st.plan - st.cur;
+      var mFeb = st.plan - st.feb;
+      var cEl = row.querySelector('[data-col="cur"]');
+      var fEl = row.querySelector('[data-col="feb"]');
+      var v5El = row.querySelector('[data-col="v5"]');
+      var mCurEl = row.querySelector('[data-col="migcur"]');
+      var v5sEl = row.querySelector('[data-col="v5save"]');
+      var v5riEl = row.querySelector('[data-col="v5ri"]');
+      if (cEl) { cEl.textContent = fmtMoney(st.cur, false); }
+      if (fEl) { fEl.textContent = fmtMoney(st.feb, false); }
+      if (v5El) { v5El.textContent = fmtMoney(st.plan, false); }
+      if (mCurEl) {
+        mCurEl.textContent = fmtDeltaAndPct(mCur, st.cur);
+        mCurEl.className = 'num ' + (mCur < -0.01 ? 'ok' : (mCur > 0.01 ? 'warn' : 'dim'));
+      }
+      if (v5sEl) {
+        v5sEl.textContent = fmtNetVsStay(mFeb, st.feb);
+        v5sEl.className = 'num ' + (mFeb < -0.01 ? 'ok' : (mFeb > 0.01 ? 'bad' : 'dim'));
+      }
+      if (v5riEl) { v5riEl.textContent = fmtMoney(st.planRi, false); }
+    });
+    var discValEl = document.getElementById('brief-disc-val');
+    var discSubEl = document.getElementById('brief-disc-sub');
+    if (discValEl && discSubEl) {
+      var origDiscVal = discValEl.getAttribute('data-orig-val') || '';
+      var origDiscSub = discSubEl.getAttribute('data-orig-sub') || '';
+      var origDiscCls = discValEl.getAttribute('data-orig-cls') || '';
+      if (costSource === 'retail' || costSource === 'retail-scheduled') {
+        discValEl.textContent = 'Retail PAYG';
+        discValEl.className = 'bv dim';
+        discSubEl.textContent = 'Public list rates selected';
+      } else {
+        discValEl.textContent = origDiscVal;
+        discValEl.className = origDiscCls;
+        discSubEl.textContent = origDiscSub;
+      }
+    }
+    document.querySelectorAll('table[id^="vms-"]').forEach(function (tbl) {
+      applyFilters(tbl.id);
+    });
+  }
+
+  function syncGenChecksToRows(gen, checked) {
+    document.querySelectorAll('tr.vm-row[data-gen="' + gen + '"] input.vm-mig-check').forEach(function (cb) {
+      cb.checked = checked;
+    });
+    syncParentCheckboxes();
+    recalc();
+  }
+
+  genMigChecks.forEach(function (gCb) {
+    gCb.addEventListener('change', function () {
+      syncGenChecksToRows(gCb.getAttribute('data-gen') || '', gCb.checked);
+    });
+  });
+  if (targetTierSelect) { targetTierSelect.addEventListener('change', recalc); }
+  if (shutIdleCheck) { shutIdleCheck.addEventListener('change', recalc); }
+
+  document.querySelectorAll('input.sku-mig-check').forEach(function (skuCb) {
+    skuCb.addEventListener('change', function () {
+      var sku = skuCb.getAttribute('data-sku') || '';
+      var tenant = skuCb.getAttribute('data-tenant') || '';
+      document.querySelectorAll('tr.vm-row').forEach(function (r) {
+        if (r.getAttribute('data-sku') === sku && r.getAttribute('data-tenant') === tenant) {
+          var cb = r.querySelector('input.vm-mig-check');
+          if (cb) { cb.checked = skuCb.checked; }
+        }
+      });
+      syncParentCheckboxes();
+      recalc();
+    });
+  });
+
+  document.querySelectorAll('input.vm-mig-check').forEach(function (vmCb) {
+    vmCb.addEventListener('change', function () {
+      syncParentCheckboxes();
+      recalc();
+    });
+  });
+
+  presetButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var preset = btn.getAttribute('data-mig-preset');
+      var tier = targetTierSelect ? targetTierSelect.value : 'v5-payg';
+      var costSource = costSourceSelect ? costSourceSelect.value : 'auto';
+      var includeDealloc = deallocCheck && deallocCheck.checked;
+      var v1Pct = parseFloat(v1Input.value) || 0;
+      var v2Pct = parseFloat(v2Input.value) || 0;
+      var v3Pct = parseFloat(v3Input.value) || 0;
+      document.querySelectorAll('tr.vm-row').forEach(function (row) {
+        var cb = row.querySelector('input.vm-mig-check');
+        if (!cb) { return; }
+        var gen = row.getAttribute('data-gen') || 'v3';
+        if (preset === 'all') {
+          cb.checked = true;
+        } else if (preset === 'none') {
+          cb.checked = false;
+        } else if (preset === 'v1v2') {
+          cb.checked = (gen === 'v1' || gen === 'v2');
+        } else if (preset === 'cheaper-feb') {
+          var cur = resolveBaseline(row, costSource, includeDealloc);
+          var pct = resolveHikePct(row, gen, v1Pct, v2Pct, v3Pct);
+          var costs = computeCandidateCosts(row, cur, tier);
+          if (cur > 0) {
+            var feb = cur * (1 + pct / 100);
+            cb.checked = (costs.candMo <= feb + 0.005);
+          } else {
+            cb.checked = (costs.baseRatio <= (1 + pct / 100) + 0.0001);
+          }
+        }
+      });
+      syncParentCheckboxes();
+      recalc();
+    });
+  });
+
+  modeButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var mode = btn.getAttribute('data-mode');
+      currentMode = mode;
+      modeButtons.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      if (mode === 'legacy-25') {
+        v1Input.value = '25'; v2Input.value = '25'; v3Input.value = '25';
+      } else if (mode === 'service-health') {
+        v1Input.value = '25'; v2Input.value = '25'; v3Input.value = '0';
+      }
+      recalc();
+    });
+  });
+
+  [v1Input, v2Input, v3Input].forEach(function (inp) {
+    if (!inp) { return; }
+    inp.addEventListener('input', function () {
+      currentMode = 'custom';
+      modeButtons.forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-mode') === 'custom' ? 'true' : 'false');
+      });
+      recalc();
+    });
+  });
+  if (costSourceSelect) { costSourceSelect.addEventListener('change', recalc); }
+  if (deallocCheck) { deallocCheck.addEventListener('change', recalc); }
+})();
+</script>
+</body>
+</html>

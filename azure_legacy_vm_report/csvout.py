@@ -220,6 +220,34 @@ def render_vms_csv(report: Report) -> str:
     return _write(VM_FIELDS, (_vm_row(rec) for rec in report.all_records()))
 
 
+LIFECYCLE_FIELDS = [
+    "tenant_id", "tenant_name", "resource_id", "name", "resource_type", "subscription_id",
+    "subscription_name", "resource_group", "region", "sku", "sku_status", "sku_retirement",
+    "sku_hike_pct", "sku_hike_reason", "sku_source", "os_type", "windows_product",
+    "windows_status", "windows_support_end", "windows_esu_start", "windows_esu_end", "windows_source",
+    "windows_esu_source", "windows_evidence", "sql_registration", "sql_product",
+    "sql_status", "sql_support_end", "sql_esu_start", "sql_esu_end", "sql_source", "sql_esu_source",
+    "sql_evidence", "finding_count", "assessed_at", "catalog_checked",
+]
+
+
+def render_lifecycle_csv(report: Report) -> str:
+    rows = []
+    for tenant in report.tenants:
+        if not tenant.fetched:
+            continue
+        for vm in tenant.data.lifecycle_vms:
+            row = vm.to_dict()
+            windows = row.pop("windows")
+            sql = row.pop("sql")
+            row.update({f"windows_{key}": value for key, value in windows.items()})
+            row.update({f"sql_{key}": value for key, value in sql.items()})
+            row.update(tenant_id=tenant.tenant_id, tenant_name=tenant.display_name,
+                       assessed_at=report.generated_at.date().isoformat())
+            rows.append(row)
+    return _write(LIFECYCLE_FIELDS, rows)
+
+
 def render_skus_csv(report: Report) -> str:
     rows: List[Dict[str, Any]] = []
     for tenant in report.tenants:

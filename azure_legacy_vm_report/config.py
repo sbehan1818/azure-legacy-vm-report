@@ -74,6 +74,10 @@ def _clean(value: Any) -> str:
     return "" if value is None else str(value).strip()
 
 
+def valid_management_group_id(value: str) -> bool:
+    return value not in (".", "..") and bool(re.fullmatch(r"[A-Za-z0-9_.()\-]{1,90}", value))
+
+
 def _tenant_id(value: Any, where: str) -> str:
     text = _clean(value)
     if not text:

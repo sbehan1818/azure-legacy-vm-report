@@ -12,6 +12,7 @@ from .dates import format_datetime
 from .model import POWER_DEALLOCATED, TYPE_VMSS
 from .pricing import POLICY_SERVICE_HEALTH, REGIONAL_FEB_2027_HIKES
 from .report import GenerationSummary, Report, TenantReport
+from .skus import classify_vm_sku
 from .textfmt import (
     clean_text,
     currency_symbol,
@@ -224,6 +225,7 @@ SCRIPT = """
     var genSelect = document.querySelector('select[data-gen-filter="' + tableId + '"]');
     var hikedOnlyCb = document.querySelector('input[data-hiked-filter="' + tableId + '"]');
     var activeOnlyCb = document.querySelector('input[data-active-filter="' + tableId + '"]');
+    var fieldFilters = document.querySelectorAll('select[data-field-filter="' + tableId + '"]');
     var countBadge = document.querySelector('[data-count-for="' + tableId + '"]');
     var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
     var gen = genSelect ? genSelect.value : '';
@@ -237,7 +239,10 @@ SCRIPT = """
       var rowDelta = parseFloat(row.getAttribute('data-live-delta') || '0');
       var matchHiked = !hikedOnly || Math.abs(rowDelta) > 0.005;
       var matchActive = !activeOnly || row.getAttribute('data-billed') === '1';
-      var vis = matchGen && matchText && matchHiked && matchActive;
+      var matchFields = Array.prototype.every.call(fieldFilters, function (filter) {
+        return !filter.value || row.getAttribute('data-' + filter.getAttribute('data-field')) === filter.value;
+      });
+      var vis = matchGen && matchText && matchHiked && matchActive && matchFields;
       row.hidden = !vis;
       if (vis) { shown += 1; }
     });
@@ -252,6 +257,10 @@ SCRIPT = """
   });
   document.querySelectorAll('select[data-gen-filter]').forEach(function (sel) {
     var id = sel.getAttribute('data-gen-filter');
+    sel.addEventListener('change', function () { applyFilters(id); });
+  });
+  document.querySelectorAll('select[data-field-filter]').forEach(function (sel) {
+    var id = sel.getAttribute('data-field-filter');
     sel.addEventListener('change', function () { applyFilters(id); });
   });
   document.querySelectorAll('input[data-hiked-filter], input[data-active-filter]').forEach(function (cb) {
@@ -1144,7 +1153,7 @@ def render_html(report: Report) -> str:
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
         f'<meta http-equiv="Content-Security-Policy" content="{content_security_policy()}">',
-        "<title>Azure Legacy VM SKU (v1, v2, v3) Cost &amp; February 2027 Hike Report</title>",
+        "<title>Azure VM Lifecycle and Cost Report</title>",
         f"<style>{STYLE}</style>",
         "</head>",
         "<body>",
@@ -1170,7 +1179,9 @@ def render_html(report: Report) -> str:
         '<header class="panel">',
         '<div class="bar" style="margin:0">',
         "<div>",
-        '<h1>Azure Legacy VM (<span>v1, v2 &amp; v3</span>) Cost &amp; February 2027 Hike Report</h1>',
+        '<h1>Azure VM <span>Lifecycle and Cost</span> Report</h1>',
+        '<p class="sub">VM SKU, Windows Server and SQL Server lifecycle and overlap. '
+        'Cost projections cover the selected SKU generations.</p>',
         f'<p class="sub">Generated {_e(format_datetime(report.generated_at, tz))} ({_e(report.tz_name)}) '
         f"&middot; {_e(report.cost_basis_description)}</p>",
         "</div>",
@@ -1421,6 +1432,129 @@ def _render_gen_tr(
     return f'<tr class="{row_cls}" data-gen-summary="{_e(gen_key)}">' + "".join(cells) + "</tr>"
 
 
+def _render_lifecycle_sections(report: Report, tenant: TenantReport, index: int) -> str:
+    vms = tenant.data.lifecycle_vms
+    if not vms:
+        return ""
+    lines = [
+        '<div class="block"><h3>Lifecycle assessment</h3>',
+        '<p>Windows and SQL versions are inferred from image and SQL VM registration metadata, '
+        'not verified in the guest. Unknown does not mean absent or supported. '
+        'ESU dates describe published programs, not coverage or eligibility. '
+        'SKU price increases are estimates from the existing model; confirm notices in Azure Service Health. '
+        'Each known support end counts as a finding, even when years away. '
+        'Lifecycle dates include all announced future deadlines and past deadlines.</p>',
+        f'<p>Assessed {_e(report.generated_at.date().isoformat())}; lifecycle catalogue checked 2026-11-27. '
+        'Retirement rules may differ by cloud; verify the linked Microsoft guidance.</p></div>',
+    ]
+
+    def table(title: str, suffix: str, headers: list, rows: list) -> None:
+        table_id = f"lifecycle-{suffix}-{index}"
+        lines.extend([
+            '<div class="block"><div class="bar">',
+            f"<h3>{_e(title)} ({len(rows)})</h3>",
+            f'<input type="search" placeholder="Filter resources" data-filter="{_e(table_id)}">',
+            '</div><div class="scroll">',
+            f'<table class="sortable" id="{_e(table_id)}"><thead><tr>',
+            *[_th(header) for header in headers],
+            "</tr></thead><tbody>",
+        ])
+        for values in rows:
+            cells = []
+            for value in values:
+                if isinstance(value, str) and value.startswith("https://learn.microsoft.com/"):
+                    cells.append(_td("", cls="wrap", html=f'<a href="{_e(value)}">{_e(value)}</a>'))
+                else:
+                    cells.append(_td(value, cls="wrap"))
+            lines.append("<tr>" + "".join(cells) + "</tr>")
+        lines.append("</tbody></table></div></div>")
+
+    table("VM SKU lifecycle", "sku",
+          ["VM", "Subscription", "Resource group", "Region", "SKU", "Stage", "Retirement", "Estimated price increase", "Source"],
+          [(v.name, v.subscription_name, v.resource_group, v.region, v.sku, v.sku_status, v.sku_retirement or "Unknown",
+            f"{v.sku_hike_pct:g}% (model estimate)" if v.sku_hike_pct is not None else "Unknown",
+            v.sku_source or "Unknown") for v in vms])
+    table("Windows OS lifecycle", "os",
+          ["VM", "Subscription", "Resource group", "OS from image", "Status", "Support end", "ESU start", "ESU end", "Evidence", "Source"],
+          [(v.name, v.subscription_name, v.resource_group, v.windows.product, v.windows.status,
+            v.windows.support_end or "Unknown", v.windows.esu_start or "Not listed", v.windows.esu_end or "Not listed",
+            v.windows.evidence, v.windows.source or "Unknown")
+           for v in vms if v.os_type.lower() in ("windows", "unknown", "")])
+    table("SQL Server lifecycle", "sql",
+          ["VM", "Subscription", "Resource group", "Registration", "SQL from offer", "Status", "Support end", "ESU start", "ESU end", "Evidence", "Source"],
+          [(v.name, v.subscription_name, v.resource_group, v.sql_registration, v.sql.product, v.sql.status,
+            v.sql.support_end or "Unknown", v.sql.esu_start or "Not listed", v.sql.esu_end or "Not listed", v.sql.evidence,
+            v.sql.source or "Unknown") for v in vms])
+    overlap = sorted((v for v in vms if v.finding_count >= 2), key=lambda v: (-v.finding_count, v.name.lower()))
+    table("Overlap: two or more findings", "overlap",
+          ["VM", "Subscription", "Resource group", "Findings", "SKU", "Windows", "SQL"],
+          [(v.name, v.subscription_name, v.resource_group, f"{v.finding_count}/3",
+            f"{v.sku}: {v.sku_retirement}; hike {v.sku_hike_pct:g}%" if v.sku_hike_pct is not None
+            else f"{v.sku}: {v.sku_retirement or 'Unknown'}",
+            f"{v.windows.product}: {v.windows.support_end or 'Unknown'}",
+            f"{v.sql.product}: {v.sql.support_end or 'Unknown'}") for v in overlap])
+    return "\n".join(lines)
+
+
+def _render_all_vms(tenant: TenantReport, index: int) -> str:
+    vms = tenant.data.lifecycle_vms
+    table_id = f"all-vms-{index}"
+    lines = [
+        f'<div class="block" id="{table_id}-section"><h3>All VM and scale set inventory ({len(vms)})</h3>',
+        '<p class="meta">Filters combine: a resource must match every selection. '
+        'Versions are inferred from Azure metadata; Unknown does not mean healthy or that SQL is absent. '
+        'SKU generations marked inferred are estimates. Scale sets represent models, not individual guests.</p>',
+    ]
+    if not vms:
+        return "\n".join(lines + ['<p class="empty">No VM or scale set resources were discovered.</p></div>'])
+
+    classified = [(vm, classify_vm_sku(vm.sku, include_modern_regional=True)) for vm in vms]
+    filters = [
+        ("generation", "SKU generation", {info.generation if info else "Unknown" for _, info in classified}),
+        ("windows", "Windows version", {vm.windows.product for vm in vms}),
+        ("sql", "SQL version", {vm.sql.product for vm in vms}),
+    ]
+    lines.append('<div class="bar"><div class="controls">')
+    for field, label, values in filters:
+        lines.append(
+            f'<label class="ctrl">{_e(label)} '
+            f'<select data-field-filter="{table_id}" data-field="{field}">'
+            f'<option value="">All</option>'
+            + "".join(f'<option value="{_e(value)}">{_e(value)}</option>' for value in sorted(values))
+            + "</select></label>"
+        )
+    lines.extend([
+        f'<input type="search" placeholder="Filter resources" aria-label="Search all VM inventory" data-filter="{table_id}">',
+        f'<span class="meta" data-count-for="{table_id}">{len(vms)} items</span>',
+        '</div></div><div class="scroll">',
+        f'<table class="sortable" id="{table_id}"><thead><tr>',
+        *[_th(header) for header in (
+            "VM or scale set", "Type", "Subscription", "Resource group", "Region", "SKU", "Generation",
+            "SKU stage", "SKU retirement", "Estimated price increase", "OS type", "Windows version",
+            "Windows support end", "SQL registration", "SQL version", "SQL support end", "Findings",
+        )],
+        "</tr></thead><tbody>",
+    ])
+    for vm, info in classified:
+        generation = info.generation if info else "Unknown"
+        generation_label = generation + (" (inferred)" if info and info.inferred else "")
+        values = (
+            vm.name, "Scale set" if vm.resource_type.endswith("virtualmachinescalesets") else "VM",
+            vm.subscription_name, vm.resource_group, vm.region, vm.sku, generation_label,
+            vm.sku_status, vm.sku_retirement or "Unknown",
+            f"{vm.sku_hike_pct:g}% (model estimate)" if vm.sku_hike_pct is not None else "Unknown",
+            vm.os_type, vm.windows.product, vm.windows.support_end or "Unknown",
+            vm.sql_registration, vm.sql.product, vm.sql.support_end or "Unknown", f"{vm.finding_count}/3",
+        )
+        lines.append(
+            f'<tr data-generation="{_e(generation)}" data-windows="{_e(vm.windows.product)}" '
+            f'data-sql="{_e(vm.sql.product)}">'
+            + "".join(_td(value, cls="wrap") for value in values) + "</tr>"
+        )
+    lines.append("</tbody></table></div></div>")
+    return "\n".join(lines)
+
+
 def _render_tenant_section(report: Report, tenant: TenantReport, index: int) -> str:
     cur = report.currency
     tid = tenant.tenant_id
@@ -1440,6 +1574,7 @@ def _render_tenant_section(report: Report, tenant: TenantReport, index: int) -> 
     if tenant.fetched:
         lines.append(f" &middot; {tenant.data.total_resources_scanned} resources scanned")
         lines.append(f" &middot; {len(tenant.records)} legacy deployments")
+        lines.append(f' &middot; <a href="#all-vms-{index}-section">All VM inventory</a>')
     lines += ["</div></div>"]
 
     if tenant.fetched and tenant.records:
@@ -1921,6 +2056,9 @@ def _render_tenant_section(report: Report, tenant: TenantReport, index: int) -> 
             )
         lines += ["</tbody></table></div></div>"]
 
+    if tenant.fetched:
+        lines.append(_render_lifecycle_sections(report, tenant, index))
+
     visible_issues = [iss for iss in tenant.issues if iss.feature != "negotiated-discount"]
     if visible_issues:
         lines.append('<div class="block"><h3>Notes</h3>')
@@ -1931,6 +2069,9 @@ def _render_tenant_section(report: Report, tenant: TenantReport, index: int) -> 
                 f"<strong>[{_e(issue.feature)}]</strong> {_e(issue.message)}</div>"
             )
         lines.append("</div>")
+
+    if tenant.fetched:
+        lines.append(_render_all_vms(tenant, index))
 
     lines.append("</section>")
     return "\n".join(lines)

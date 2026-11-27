@@ -95,6 +95,18 @@ class DemoTransport(Transport):
         if path == "/providers/Microsoft.Capacity/reservations" and method == "GET":
             return _json_response({"value": _demo_reservations() if is_alpha else []})
 
+        if path.endswith("/providers/Microsoft.SqlVirtualMachine/sqlVirtualMachines") and method == "GET":
+            offers = {
+                "vm-sql-legacy-01": "SQL2016-WS2012R2",
+                "vm-jump-b4ms-01": "SQL2016-WS2016",
+            }
+            matches = [
+                {"properties": {"virtualMachineResourceId": vm["id"], "sqlImageOffer": offers[vm["name"]]}}
+                for vm in self._alpha_vms
+                if vm["name"] in offers and f'/subscriptions/{vm["subscriptionId"]}/' in path
+            ] if is_alpha else []
+            return _json_response({"value": matches})
+
         if "/providers/Microsoft.Compute/locations/" in path and path.endswith("/usages") and method == "GET":
             return _json_response({"value": _demo_compute_quotas()})
 
@@ -122,6 +134,9 @@ def _vm_row(
     is_vmss: bool = False,
     capacity: int = 1,
     tags: Optional[Dict[str, str]] = None,
+    image_publisher: str = "",
+    image_offer: str = "",
+    image_sku: str = "",
 ) -> Dict[str, Any]:
     rtype = "Microsoft.Compute/virtualMachineScaleSets" if is_vmss else "Microsoft.Compute/virtualMachines"
     rid = f"/subscriptions/{sub_id}/resourceGroups/{rg}/providers/{rtype}/{name}"
@@ -137,6 +152,9 @@ def _vm_row(
         "skuName": sku if is_vmss else "",
         "skuCapacity": capacity,
         "osType": os_type,
+        "imagePublisher": image_publisher,
+        "imageOffer": image_offer,
+        "imageSku": image_sku,
         "licenseType": license_type,
         "priority": "Regular",
         "powerState": power,
@@ -149,12 +167,16 @@ def _alpha_resources() -> List[Dict[str, Any]]:
         _vm_row(SUB_CORE, "rg-identity-prd-uks-001", "vm-dc-legacy-01", "uksouth", "Standard_DS2", os_type="Windows"),
         _vm_row(SUB_CORE, "rg-identity-prd-uks-001", "vm-dc-legacy-02", "ukwest", "Standard_DS2", os_type="Windows"),
         _vm_row(SUB_SHARED, "rg-bastion-prd-uks-001", "vm-jump-b2s-01", "uksouth", "Standard_B2s", os_type="Linux"),
-        _vm_row(SUB_SHARED, "rg-bastion-prd-uks-001", "vm-jump-b4ms-01", "uksouth", "Standard_B4ms", os_type="Windows", license_type="Windows_Server"),
+        _vm_row(SUB_SHARED, "rg-bastion-prd-uks-001", "vm-jump-b4ms-01", "uksouth", "Standard_B4ms",
+                os_type="Windows", license_type="Windows_Server", image_publisher="MicrosoftSQLServer",
+                image_offer="SQL2016-WS2016", image_sku="Enterprise"),
         _vm_row(SUB_DATA, "rg-ingest-prd-uks-001", "vm-parser-f4s-01", "uksouth", "Standard_F4s", os_type="Linux"),
         # v2 legacy SKUs
         _vm_row(SUB_CORE, "rg-app-prd-uks-001", "vm-erp-app-01", "uksouth", "Standard_D4_v2", os_type="Windows"),
         _vm_row(SUB_CORE, "rg-app-prd-uks-001", "vm-erp-app-02", "uksouth", "Standard_D4_v2", os_type="Windows"),
-        _vm_row(SUB_DATA, "rg-sql-prd-uks-001", "vm-sql-legacy-01", "uksouth", "Standard_DS13_v2", os_type="Windows", license_type="Windows_Server"),
+        _vm_row(SUB_DATA, "rg-sql-prd-uks-001", "vm-sql-legacy-01", "uksouth", "Standard_DS13_v2",
+                os_type="Windows", license_type="Windows_Server", image_publisher="MicrosoftSQLServer",
+                image_offer="SQL2016-WS2012R2", image_sku="Enterprise"),
         _vm_row(SUB_DATA, "rg-etl-prd-uks-001", "vmss-etl-workers", "uksouth", "Standard_F8s_v2", os_type="Linux", is_vmss=True, capacity=4),
         _vm_row(SUB_SHARED, "rg-cmg-prd-uks-001", "vm-cmg-proxy-01", "uksouth", "Standard_A4_v2", os_type="Windows"),
         # v3 legacy SKUs
@@ -174,7 +196,9 @@ def _alpha_resources() -> List[Dict[str, Any]]:
         _vm_row(SUB_SHARED, "rg-eu-relay-prd-neu-001", "vm-dublin-relay-01", "northeurope", "Standard_D4s_v3", os_type="Linux"),
         _vm_row(SUB_CORE, "rg-dr-cold-ukw-001", "vm-dr-standby-01", "ukwest", "Standard_D8s_v3", os_type="Windows", power="PowerState/deallocated"),
         # Modern v5/v6 SKUs (should be scanned and skipped as non-legacy)
-        _vm_row(SUB_CORE, "rg-modern-prd-uks-001", "vm-modern-v5-01", "uksouth", "Standard_D4s_v5", os_type="Linux"),
+        _vm_row(SUB_CORE, "rg-modern-prd-uks-001", "vm-modern-v5-01", "uksouth", "Standard_D4s_v5",
+                os_type="Windows", image_publisher="MicrosoftWindowsServer", image_offer="WindowsServer",
+                image_sku="2022-datacenter"),
         _vm_row(SUB_CORE, "rg-modern-prd-uks-001", "vm-modern-v6-01", "uksouth", "Standard_D4s_v6", os_type="Linux"),
     ]
 

@@ -253,6 +253,7 @@ class SkuInfo:
     target_current_sku: str = ""
     target_quota_family: str = ""
     ri_purchase_blocked: bool = False
+    inferred: bool = False
 
     @property
     def is_current_family(self) -> bool:
@@ -713,6 +714,7 @@ def _classify_versioned(canonical: str, body: str, gen: str) -> SkuInfo:
             else "Verify Gen2, NVMe and MANA prerequisites before resizing"
         ),
         in_global_25_notice=gen in (GEN_V1, GEN_V2),
+        inferred=True,
     )
 
 
