@@ -3,6 +3,12 @@ title: Azure Legacy VM Reporting Tool
 description: Read-only Azure VM cost, retirement and software lifecycle reporting.
 ---
 
+# Azure VM Lifecycle and Cost Report
+
+This private working copy builds on [Dan Fears' Azure Legacy VM Reporting Tool](https://github.com/danielfears/azure-legacy-vm-report),
+adding Windows Server and SQL Server lifecycle assessments and overlapping-risk reporting.
+The original [MIT license](LICENSE) and attribution are retained.
+
 Inventories every deployed **v1, v2 and v3 Azure Virtual Machine** (and **Virtual Machine Scale Set**)
 across one or more Azure tenants, calculates their **current monthly cost**, and projects what they
 will cost in **February 2027** after the announced Azure price hikes. It also assesses Windows and
@@ -15,9 +21,26 @@ it changes nothing in Azure.
 azure-legacy-vm-report
 ```
 
+## Guide
+
+[Quick start](#quick-start) | [Permissions](#required-azure-permissions-rbac) |
+[Scope and authentication](#scope--authentication) | [Capabilities](#what-it-discovers--models) |
+[Lifecycle interpretation](#interpreting-lifecycle-and-overlap-findings) |
+[Outputs and examples](#output-formats) | [Privacy](#network--privacy) |
+[Troubleshooting](#troubleshooting) | [Development](#development--tests)
+
 ## Quick start
 
+Requirements: **Python 3.9 or later**, Git to clone the repository, and **Azure CLI** installed
+and available as `az` for interactive live scans. Demo mode requires no Azure account or Azure CLI.
+The Python package has no third-party runtime dependencies. GitHub authentication is needed to clone
+this private repository; Azure authentication is separate.
+
 ```powershell
+# Clone your private repository (requires GitHub access), then enter the checkout
+git clone https://github.com/scottbehan_microsoft/azure-legacy-vm-report.git
+cd azure-legacy-vm-report
+
 # Install once (puts `azure-legacy-vm-report` on your PATH)
 pip install -e .
 
@@ -96,6 +119,27 @@ may vary by cloud and subscription; confirm them against the customer's Azure Se
 SQL VM collection failures and missing registrations are shown explicitly. A missing registration does
 not prove SQL Server is absent. VM scale set results describe the model rather than each guest instance.
 
+### Interpreting lifecycle and overlap findings
+
+| Area | Evidence and meaning |
+|---|---|
+| VM SKU | Known SKU catalogue retirement dates and the selected price-hike model. An announced retirement or a positive modelled price increase counts as one finding. |
+| Windows Server | Microsoft Marketplace image publisher, offer and SKU identify a best-effort Windows version. A known support-end date counts as one finding, even when it is still in the future. |
+| SQL Server | Registered SQL VM image offers identify a best-effort SQL version. A known support-end date counts as one finding, even when it is still in the future. |
+| Overlap | `finding_count` is the sum of those three areas (0-3); two or more places the VM in the overlap table. It is not a count of already-expired products or a severity score. |
+| Unknown | Evidence or a catalogue match is missing. This is not a clean bill of health and adds no finding. Linux guests are not assessed for a Windows Server lifecycle. |
+
+Product statuses distinguish **Supported; end announced**, **Support ended; ESU period**,
+**Support and listed ESU period ended**, and **Support ended; ESU end unknown**.
+ESU means Extended Security Updates: a listed period does not prove that the VM is enrolled,
+licensed or eligible. Use the per-product Microsoft source links and evidence in the report
+to validate findings against the actual installed guest versions.
+
+The lifecycle inventory includes discovered standalone VMs and VM scale set models across sizes,
+including modern sizes excluded from legacy cost totals. It is not a guest software scanner:
+in-place OS/SQL upgrades, custom images, missing SQL registrations and collection errors require
+manual verification. A zero legacy-cost total does not imply zero lifecycle findings.
+
 ### February 2027 price-hike models (effective `01/02/2027`)
 
 | Option | Behaviour |
@@ -112,6 +156,20 @@ Running `azure-legacy-vm-report` with no flags writes and opens the **HTML** das
 - `…-vms.csv`, `…-skus.csv`, `…-subscriptions.csv`, `…-summary.csv`, `…-lifecycle.csv`: Spreadsheet exports (protected against CSV formula injection). Filter `finding_count` in the lifecycle export for overlap.
 - `….json` & `….md`: Full machine-readable JSON payload and GitHub-flavoured Markdown summary.
 
+The HTML dashboard also includes VM SKU, Windows OS and SQL Server lifecycle tables and an
+overlap table for VMs with at least two findings. The JSON payload includes lifecycle details,
+and the lifecycle CSV supports filtering and follow-up outside the dashboard.
+
+### Synthetic example reports
+
+The checked-in [example reports](example-reports) use synthetic demo data, not a customer inventory:
+
+- [HTML dashboard](example-reports/azure-legacy-vm-report-20261127000000.html) (download and open locally).
+- [Lifecycle and overlap CSV](example-reports/azure-legacy-vm-report-20261127000000-lifecycle.csv).
+- [Full JSON report](example-reports/azure-legacy-vm-report-20261127000000.json).
+
+Generate fresh examples with `azure-legacy-vm-report --demo --all --no-open`.
+
 ## Network & privacy
 
 - **Read-only Azure & pricing calls:** Contacts Azure Resource Manager (`management.azure.com` or selected `--cloud`) and the public Azure Retail Prices API (`prices.azure.com`; skip with `--offline-prices`).
@@ -119,7 +177,32 @@ Running `azure-legacy-vm-report` with no flags writes and opens the **HTML** das
   Resource Graph and Cost Management query POST endpoints. The tool does not install agents, enable
   extensions, enroll ESU, resize VMs or modify Azure resources. Report files are written locally.
 - **Cached GitHub release check:** Checks `api.github.com/repos/danielfears/azure-legacy-vm-report/releases/latest` at most once per 24 hours (`2.5s` timeout, silent fail-open if blocked) to surface an update link when running an outdated version. Skipped automatically on `--demo` and `--offline-prices`, or disabled via `--no-update-check` / `AZURE_LEGACY_VM_REPORT_NO_UPDATE_CHECK=1`.
+- **Upstream update notices:** The release check still targets the original project, not this private
+  copy; its notices do not indicate whether these lifecycle additions are current.
 - **Zero browser telemetry:** Generated HTML reports enforce `Content-Security-Policy: default-src 'none'` and make zero network requests when opened.
+- **Local data handling:** Real reports can contain tenant and subscription identifiers, resource
+  names, tags and cost data. Keep them out of Git, even in a private repository. Use environment
+  variables for service principal secrets; do not commit credentials or populated local config files.
+
+## Troubleshooting
+
+| Symptom | Action |
+|---|---|
+| `azure-legacy-vm-report` is not found | Run `python -m pip install -e .` from the checkout, or use the platform launcher shown above. Confirm Python's scripts directory is on `PATH`. |
+| Azure login or tenant access fails | Confirm `az` is installed, run `az login --use-device-code --allow-no-subscriptions`, and select the intended tenant with `--tenant`. Verify Reader access at the scanned scope. |
+| Subscriptions are missing | Check tenant selection, RBAC and subscription filters. For management groups, use the group ID and verify hierarchy access; failures never broaden the scan to the whole tenant. |
+| Actual costs or reservations are unavailable | Check the optional roles above and the report's collection issues. Fallback estimates and unchecked reservations are not equivalent to verified billed cost or RI coverage. |
+| SQL or Windows versions are unknown | Review image evidence, SQL VM registration and collection issues; verify the installed version manually. |
+| Resource Graph fails | Retry with `--no-arg` to use per-subscription ARM Compute discovery. This does not bypass Azure permissions. |
+| No browser opens | Find the HTML file in the output directory and open it locally, or use `--open`. Use `--no-open` for unattended runs. |
+
+Run `azure-legacy-vm-report --help` for the complete CLI reference. `--verbose` adds diagnostic
+details; review logs for resource identifiers before sharing them. `--offline-prices` uses bundled
+pricing and skips the update check, but live inventory still requires Azure connectivity.
+
+For automation, use `--no-open` and check the exit code: **0** success, **1** failure (nothing
+could be analysed), **2** invalid usage, **3** partial results with tenant errors, **130** interrupted.
+Review collection issues even when report files were produced.
 
 ## Development & tests
 
