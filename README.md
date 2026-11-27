@@ -5,7 +5,7 @@ description: Read-only Azure VM cost, retirement and software lifecycle reportin
 
 # Azure VM Lifecycle and Cost Report
 
-This private working copy builds on [Dan Fears' Azure Legacy VM Reporting Tool](https://github.com/danielfears/azure-legacy-vm-report),
+This project builds on [Dan Fears' Azure Legacy VM Reporting Tool](https://github.com/danielfears/azure-legacy-vm-report),
 adding Windows Server and SQL Server lifecycle assessments and overlapping-risk reporting.
 The original [MIT license](LICENSE) and attribution are retained.
 
@@ -33,12 +33,12 @@ azure-legacy-vm-report
 
 Requirements: **Python 3.9 or later**, Git to clone the repository, and **Azure CLI** installed
 and available as `az` for interactive live scans. Demo mode requires no Azure account or Azure CLI.
-The Python package has no third-party runtime dependencies. GitHub authentication is needed to clone
-this private repository; Azure authentication is separate.
+The Python package has no third-party runtime dependencies. No GitHub authentication is needed to clone
+this public repository; Azure authentication is required separately for live scans.
 
 ```powershell
-# Clone your private repository (requires GitHub access), then enter the checkout
-git clone https://github.com/scottbehan_microsoft/azure-legacy-vm-report.git
+# Clone the public repository, then enter the checkout
+git clone https://github.com/sbehan1818/azure-legacy-vm-report.git
 cd azure-legacy-vm-report
 
 # Install once (puts `azure-legacy-vm-report` on your PATH)
@@ -177,7 +177,7 @@ Generate fresh examples with `azure-legacy-vm-report --demo --all --no-open`.
   Resource Graph and Cost Management query POST endpoints. The tool does not install agents, enable
   extensions, enroll ESU, resize VMs or modify Azure resources. Report files are written locally.
 - **Cached GitHub release check:** Checks `api.github.com/repos/danielfears/azure-legacy-vm-report/releases/latest` at most once per 24 hours (`2.5s` timeout, silent fail-open if blocked) to surface an update link when running an outdated version. Skipped automatically on `--demo` and `--offline-prices`, or disabled via `--no-update-check` / `AZURE_LEGACY_VM_REPORT_NO_UPDATE_CHECK=1`.
-- **Upstream update notices:** The release check still targets the original project, not this private
+- **Upstream update notices:** The release check still targets the original project, not this
   copy; its notices do not indicate whether these lifecycle additions are current.
 - **Zero browser telemetry:** Generated HTML reports enforce `Content-Security-Policy: default-src 'none'` and make zero network requests when opened.
 - **Local data handling:** Real reports can contain tenant and subscription identifiers, resource
